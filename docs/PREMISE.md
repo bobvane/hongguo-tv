@@ -40,9 +40,12 @@
 - GitHub 账号 `bobvane`，token 在 `/vol1/hermes/.env`（`GITHUB_TOKEN`，同时含 `gh` 凭据）。
 - 倾向的交付方式：GitHub Actions 构建 APK + Release 资产（与既有项目一致），NAS 本地不装重型 SDK；真机验证需所有者配合。
 
-## 5. 待定事项（所有者拍板后移入正文）
+## 5. 已拍板（2026-12-18）
 
-- [ ] 目标设备（电视/盒子型号、Android 版本、能否开 ADB、是否支持 HEVC）
-- [ ] 路线：A 原生重写（逆向协议 + 自研 TV 壳）／B 官方 App + 遥控适配层
-- [ ] 是否需要账号登录（扫码）与收藏/历史同步，还是匿名观看即可
-- [ ] 界面语言范围（只中文）与最低 Android 版本
+- **项目名**：`hongguo-tv`（目录 `/vol1/hermes/workspace/hongguo-tv`，Hermes 项目 `p_f19e6e35`）
+- **目标设备**：芝杜 Zidoo Z1000 Pro（RTD1619DR，Android 9 系；支持 HEVC 硬解与第三方 APK 安装；ADB 是否开启待真机确认）
+- **账号**：先不做登录；匿名设备看剧，收藏/历史只存本机；登录（扫码）以后再加
+
+## 6. 待定事项
+
+- [ ] 路线（A 原生重写 / B 官方 App + 遥控适配层）—— 待路线确认后写 `docs/PLAN.md`
