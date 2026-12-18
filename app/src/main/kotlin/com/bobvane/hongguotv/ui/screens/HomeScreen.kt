@@ -1,0 +1,68 @@
+package com.bobvane.hongguotv.ui.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.bobvane.hongguotv.data.Repo
+import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.HeroCard
+import com.bobvane.hongguotv.ui.PosterRow
+import com.bobvane.hongguotv.ui.Route
+import com.bobvane.hongguotv.ui.StateBox
+import com.bobvane.hongguotv.ui.TopBar
+import dev.openhongguo.SeriesSummary
+
+@Composable
+fun HomeScreen(st: AppState) {
+    var items by remember { mutableStateOf<List<SeriesSummary>?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(retry) {
+        err = null
+        items = null
+        runCatching { Repo.discover().items }
+            .onSuccess { items = it }
+            .onFailure { err = it.message ?: it.toString() }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar(st)
+        when {
+            err != null -> StateBox(err!!, error = true) { retry++ }
+            items == null -> StateBox("正在加载红果内容…")
+            items!!.isEmpty() -> StateBox("暂无内容", onRetry = { retry++ })
+            else -> {
+                val list = items!!
+                val hero = list.first()
+                HeroCard(
+                    hero,
+                    onPlay = { st.go(Route.Play(hero.id, hero.title, hero.coverUrl, "", 1)) },
+                    onDetail = { st.go(Route.Detail(hero.id, hero.title)) },
+                    onReserve = { st.showToast("预约（首版预留）") }
+                )
+                PosterRow("热播精选", "来自红果推荐", list.drop(1).take(10)) {
+                    st.go(Route.Detail(it.id, it.title))
+                }
+                if (list.size > 8) {
+                    PosterRow("为你推荐", null, list.drop(8).take(10)) {
+                        st.go(Route.Detail(it.id, it.title))
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}

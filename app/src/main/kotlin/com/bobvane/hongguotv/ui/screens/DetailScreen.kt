@@ -1,0 +1,187 @@
+package com.bobvane.hongguotv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.bobvane.hongguotv.data.Hist
+import com.bobvane.hongguotv.data.Prefs
+import com.bobvane.hongguotv.data.Repo
+import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.CircleBtn
+import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.Route
+import com.bobvane.hongguotv.ui.StateBox
+import com.bobvane.hongguotv.ui.TvButton
+import com.bobvane.hongguotv.ui.tvClickable
+import dev.openhongguo.Episode
+import dev.openhongguo.Series
+
+@Composable
+fun DetailScreen(st: AppState, r: Route.Detail) {
+    val c = LocalTvColors.current
+    var series by remember(r.seriesId) { mutableStateOf<Series?>(null) }
+    var episodes by remember(r.seriesId) { mutableStateOf<List<Episode>?>(null) }
+    var err by remember(r.seriesId) { mutableStateOf<String?>(null) }
+    var retry by remember(r.seriesId) { mutableIntStateOf(0) }
+    var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
+    var lastEp by remember(r.seriesId) { mutableStateOf(Prefs.history().firstOrNull { it.seriesId == r.seriesId }) }
+
+    LaunchedEffect(r.seriesId, retry) {
+        err = null
+        runCatching { Repo.getSeries(r.seriesId) }
+            .onSuccess { series = it }
+            .onFailure { err = it.message ?: it.toString() }
+        runCatching { Repo.listEpisodes(r.seriesId) }
+            .onSuccess { episodes = it }
+            .onFailure { if (err == null) err = it.message ?: it.toString() }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(
+            Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 43.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircleBtn("‹") { st.back() }
+            Spacer(Modifier.width(12.dp))
+            Text("详情", fontSize = 17.sp, color = c.text2, fontWeight = FontWeight.Bold)
+        }
+
+        when {
+            err != null && series == null -> StateBox(err!!, error = true) { retry++ }
+            series == null -> StateBox("正在加载…")
+            else -> {
+                val s = series!!
+                Row(Modifier.padding(horizontal = 43.dp), verticalAlignment = Alignment.Top) {
+                    // 竖版海报
+                    Box(Modifier.width(196.dp).height(276.dp).background(c.bg2, RoundedCornerShape(18.dp))) {
+                        AsyncImage(model = s.coverUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize())
+                    }
+                    Spacer(Modifier.width(28.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title.ifBlank { r.title }, fontSize = 30.sp, fontWeight = FontWeight.Black,
+                            color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 35.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            if (s.category.isNotBlank()) Chip(s.category, inverse = true)
+                            s.subtitles.take(4).forEach { Chip(it) }
+                            if (s.rightText.isNotBlank()) Chip(s.rightText)
+                            if (s.episodeCount > 0) Text("全 ${s.episodeCount} 集", fontSize = 14.sp, color = c.text2, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            listOfNotNull(
+                                s.author.takeIf { it.isNotBlank() },
+                                s.heat.takeIf { it > 0 }?.let { "热度 ${it / 10000} 万" },
+                                s.playCount.takeIf { it > 0 }?.let { "播放 ${it / 10000} 万" }
+                            ).joinToString(" · ").ifBlank { " " },
+                            fontSize = 13.sp, color = c.text2
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(s.description.ifBlank { "暂无简介" }, fontSize = 14.sp, color = c.text2,
+                            maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val ep = episodes?.firstOrNull { it.id == lastEp?.epId } ?: episodes?.firstOrNull()
+                            TvButton(
+                                if (lastEp != null) "▶ 继续播放 第 ${lastEp!!.epNumber} 集" else "▶ 播放第 1 集",
+                                onClick = {
+                                    val target = ep ?: return@TvButton
+                                    startPlay(st, s, target)
+                                },
+                                primary = true, height = 48.dp, fontSize = 17.sp
+                            )
+                            TvButton(if (fav) "★ 已收藏" else "☆ 收藏", onClick = {
+                                val now = Prefs.toggleFav(com.bobvane.hongguotv.data.Fav(s.id, s.title, s.coverUrl))
+                                fav = now
+                                st.showToast(if (now) "已收藏（本机）" else "已取消收藏")
+                            }, height = 48.dp, fontSize = 16.sp)
+                            TvButton("🔔 预约", onClick = { st.showToast("预约（首版预留）") }, height = 48.dp, fontSize = 16.sp)
+                            TvButton("↓ 下载", onClick = { st.showToast("下载（首版预留）") }, height = 48.dp, fontSize = 16.sp)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.padding(horizontal = 43.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("选集", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
+                    Spacer(Modifier.width(10.dp))
+                    Text("共 ${episodes?.size ?: 0} 集", fontSize = 13.sp, color = c.text3)
+                }
+                Spacer(Modifier.height(8.dp))
+
+                val eps = episodes
+                if (eps == null) {
+                    StateBox("正在加载分集…")
+                } else if (eps.isEmpty()) {
+                    StateBox("暂无分集")
+                } else {
+                    Column(Modifier.padding(horizontal = 43.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        eps.chunked(12).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { e ->
+                                    val isLast = lastEp?.epId == e.id
+                                    Box(
+                                        Modifier.height(40.dp).width(64.dp)
+                                            .tvClickable(RoundedCornerShape(10.dp)) { startPlay(st, s, e) }
+                                            .background(if (isLast) c.inverse else c.chip),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("${e.number}", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                            color = if (isLast) c.inverseFg else c.chipFg)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(26.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String, inverse: Boolean = false) {
+    val c = LocalTvColors.current
+    Box(
+        Modifier.height(28.dp)
+            .background(if (inverse) c.inverse else c.chip, RoundedCornerShape(50))
+            .padding(horizontal = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (inverse) c.inverseFg else c.chipFg)
+    }
+}
+
+private fun startPlay(st: AppState, s: Series, e: Episode) {
+    Prefs.addHistory(Hist(s.id, s.title, s.coverUrl, e.number, e.id, System.currentTimeMillis()))
+    st.go(Route.Play(s.id, s.title, s.coverUrl, e.id, e.number))
+}

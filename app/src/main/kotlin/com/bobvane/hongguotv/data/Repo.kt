@@ -1,0 +1,69 @@
+package com.bobvane.hongguotv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import dev.openhongguo.ClientOptions
+import dev.openhongguo.OpenhongguoClient
+import dev.openhongguo.PlaybackResult
+import dev.openhongguo.Playback
+import dev.openhongguo.Page
+import dev.openhongguo.SeriesSummary
+import dev.openhongguo.Episode
+import dev.openhongguo.Series
+import dev.openhongguo.Ranking
+import dev.openhongguo.ShortRanking
+import dev.openhongguo.ShortRankQuery
+import dev.openhongguo.RankList
+import dev.openhongguo.NewReleasePage
+import dev.openhongguo.NewReleaseQuery
+import dev.openhongguo.HotSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 协议门面：只暴露 UI 需要的调用；实现走 openhongguo（v0.4.1 + PR30 补丁，见 docs/SIGNING.md）。 */
+object Repo {
+    @Volatile private var client: OpenhongguoClient? = null
+
+    fun init(ctx: Context) {
+        if (client != null) return
+        synchronized(this) {
+            if (client == null) {
+                client = OpenhongguoClient.create(
+                    ctx.applicationContext,
+                    ClientOptions(
+                        retryAttempts = 2,
+                        deviceResets = 2,
+                        logger = { Log.d("ohg", it) }
+                    )
+                )
+            }
+        }
+    }
+
+    private fun c(): OpenhongguoClient = client ?: error("Repo 未初始化")
+
+    suspend fun discover(channel: String? = null, cursor: String? = null): Page<SeriesSummary> =
+        io { c().discover(dev.openhongguo.DiscoverOptions(cursor = cursor, channel = channel)) }
+
+    suspend fun search(q: String, cursor: String? = null): Page<SeriesSummary> =
+        io { c().search(q, dev.openhongguo.SearchOptions(cursor = cursor)) }
+
+    suspend fun hotSearch(): HotSearch = io { c().hotSearch() }
+
+    suspend fun shortRank(content: String? = null, board: String? = null): ShortRanking =
+        io { c().shortRank(ShortRankQuery(content = content, board = board)) }
+
+    suspend fun newReleases(date: String? = null): NewReleasePage =
+        io { c().newReleases(NewReleaseQuery(date = date)) }
+
+    suspend fun getSeries(id: String): Series = io { c().getSeries(id) }
+
+    suspend fun listEpisodes(seriesId: String): List<Episode> = io { c().listEpisodes(seriesId).items }
+
+    suspend fun resolvePlayback(episodeId: String): PlaybackResult = io { c().resolvePlayback(episodeId) }
+
+    suspend fun resetDevice() = io { c().resetDevice() }
+
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+}

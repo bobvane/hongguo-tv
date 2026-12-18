@@ -1,0 +1,88 @@
+package com.bobvane.hongguotv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Hist(
+    val seriesId: String,
+    val title: String,
+    val cover: String,
+    val epNumber: Int,
+    val epId: String,
+    val ts: Long
+)
+
+data class Fav(val seriesId: String, val title: String, val cover: String)
+
+/** 本机存储：主题、历史、收藏（不联网、无账号）。 */
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    fun init(ctx: Context) {
+        sp = ctx.applicationContext.getSharedPreferences("hongguo_tv", Context.MODE_PRIVATE)
+    }
+
+    var theme: String
+        get() = sp.getString("theme", "light") ?: "light"
+        set(v) { sp.edit().putString("theme", v).apply() }
+
+    fun history(): List<Hist> {
+        val raw = sp.getString("history", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                Hist(
+                    seriesId = o.optString("seriesId"),
+                    title = o.optString("title"),
+                    cover = o.optString("cover"),
+                    epNumber = o.optInt("epNumber"),
+                    epId = o.optString("epId"),
+                    ts = o.optLong("ts")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun addHistory(h: Hist) {
+        val list = history().filterNot { it.seriesId == h.seriesId }.toMutableList()
+        list.add(0, h)
+        val arr = JSONArray()
+        list.take(60).forEach {
+            arr.put(JSONObject().apply {
+                put("seriesId", it.seriesId); put("title", it.title); put("cover", it.cover)
+                put("epNumber", it.epNumber); put("epId", it.epId); put("ts", it.ts)
+            })
+        }
+        sp.edit().putString("history", arr.toString()).apply()
+    }
+
+    fun clearHistory() { sp.edit().remove("history").apply() }
+
+    fun favorites(): List<Fav> {
+        val raw = sp.getString("favorites", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                Fav(o.optString("seriesId"), o.optString("title"), o.optString("cover"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun isFav(seriesId: String): Boolean = favorites().any { it.seriesId == seriesId }
+
+    fun toggleFav(f: Fav): Boolean {
+        val list = favorites().toMutableList()
+        val exists = list.any { it.seriesId == f.seriesId }
+        if (exists) list.removeAll { it.seriesId == f.seriesId } else list.add(0, f)
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().apply { put("seriesId", it.seriesId); put("title", it.title); put("cover", it.cover) })
+        }
+        sp.edit().putString("favorites", arr.toString()).apply()
+        return !exists
+    }
+}
