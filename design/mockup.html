@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>红果TV · 界面设计稿（白/灰）</title>
+<style>
+:root{
+  --u:1px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#c9c9cf;overflow:hidden;font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei","Helvetica Neue",sans-serif}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1920px;height:1080px;position:relative;overflow:hidden;transform-origin:center center;background:var(--bg);color:var(--text);font-size:24px;line-height:1.4;user-select:none}
+
+/* ---------- 主题：白（默认） ---------- */
+#stage[data-theme="light"]{
+  --bg:#FFFFFF; --bg2:#F4F4F6; --surface:#FFFFFF; --surface2:#F2F2F5;
+  --line:rgba(17,19,24,.10); --line2:rgba(17,19,24,.06);
+  --text:#111318; --text2:#5A6070; --text3:#9AA0AC;
+  --inverse-bg:#111318; --inverse-fg:#FFFFFF;
+  --chip-bg:rgba(17,19,24,.06); --chip-fg:#2B2F38;
+  --chip-on-bg:#111318; --chip-on-fg:#FFFFFF;
+  --shadow:0 10px 30px rgba(17,19,24,.12);
+  --ring:0 0 0 4px #111318;
+  --gold:#B8860B; --accent:#E5484D;
+  --mask:rgba(255,255,255,.78);
+  --glass:rgba(255,255,255,.72);
+}
+/* ---------- 主题：灰 ---------- */
+#stage[data-theme="gray"]{
+  --bg:#D5D5DA; --bg2:#CBCBD2; --surface:#E6E6EA; --surface2:#DDDDE3;
+  --line:rgba(17,19,24,.16); --line2:rgba(17,19,24,.09);
+  --text:#101114; --text2:#434853; --text3:#777D8C;
+  --inverse-bg:#111318; --inverse-fg:#FFFFFF;
+  --chip-bg:rgba(17,19,24,.09); --chip-fg:#252932;
+  --chip-on-bg:#111318; --chip-on-fg:#FFFFFF;
+  --shadow:0 12px 34px rgba(17,19,24,.20);
+  --ring:0 0 0 4px #111318;
+  --gold:#8A6508; --accent:#D23A3F;
+  --mask:rgba(213,213,218,.82);
+  --glass:rgba(232,232,236,.78);
+}
+
+/* ---------- 焦点 ---------- */
+.f{outline:none;cursor:pointer;transition:transform .14s ease,box-shadow .14s ease,background .14s ease,color .14s ease}
+.f:focus{box-shadow:var(--ring),var(--shadow);transform:scale(1.035);z-index:6}
+.f.no-scale:focus{transform:none}
+button{font-family:inherit;border:none;background:none;color:inherit;padding:0}
+img{display:block}
+
+/* ---------- 顶栏（PandaTv 式） ---------- */
+.topbar{height:104px;display:flex;align-items:center;padding:0 64px;gap:10px;position:relative;z-index:30}
+.brand{display:flex;align-items:center;gap:12px;font-weight:900;font-size:32px;letter-spacing:.5px;margin-right:26px}
+.brand .leaf{width:18px;height:18px;border-radius:50% 50% 50% 0;background:var(--accent);transform:rotate(-45deg)}
+.navtabs{display:flex;align-items:center;gap:6px}
+.navtab{font-size:26px;font-weight:700;color:var(--text2);padding:12px 24px;border-radius:999px;position:relative}
+.navtab:hover{color:var(--text)}
+.navtab.active{color:var(--text)}
+.navtab.active::after{content:"";position:absolute;left:50%;bottom:2px;width:26px;height:4px;margin-left:-13px;border-radius:2px;background:var(--text)}
+.navtab.f:focus{box-shadow:var(--ring);transform:none;background:var(--chip-bg)}
+.topright{margin-left:auto;display:flex;align-items:center;gap:14px}
+.iconbtn{width:56px;height:56px;border-radius:50%;background:var(--chip-bg);color:var(--text);display:grid;place-items:center;font-size:24px}
+.pillbtn{height:56px;padding:0 24px;border-radius:999px;background:var(--chip-bg);color:var(--text);font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px}
+/* 预留标记 */
+.res{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;font-size:15px;font-weight:700;color:var(--text2);border:1.5px dashed var(--text3);letter-spacing:.5px;vertical-align:middle}
+.res.solid{border-style:solid;background:var(--chip-bg)}
+
+/* ---------- 通用 ---------- */
+.pagepad{padding:0 64px}
+.h1{font-size:46px;font-weight:900;letter-spacing:.5px;margin:0}
+.h2{font-size:32px;font-weight:800;margin:0}
+.muted{color:var(--text2)}
+.tiny{font-size:18px;color:var(--text3)}
+.btn{height:72px;padding:0 34px;border-radius:999px;font-size:26px;font-weight:800;display:inline-flex;align-items:center;gap:12px;background:var(--chip-bg);color:var(--text)}
+.btn.primary{background:var(--inverse-bg);color:var(--inverse-fg)}
+.btn.sm{height:56px;padding:0 24px;font-size:22px}
+.btn.line{background:transparent;box-shadow:inset 0 0 0 2px var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chip{height:46px;padding:0 20px;border-radius:999px;display:inline-flex;align-items:center;font-size:21px;font-weight:600;background:var(--chip-bg);color:var(--chip-fg)}
+.chip.on{background:var(--chip-on-bg);color:var(--chip-on-fg)}
+.chip:focus{box-shadow:var(--ring);background:var(--chip-on-bg);color:var(--chip-on-fg);transform:none}
+.tag{height:34px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;font-size:18px;font-weight:700;background:var(--chip-bg);color:var(--chip-fg)}
+.tag.score{color:var(--gold);background:transparent;padding:0 4px;font-size:22px}
+
+/* ---------- 海报（CSS 生成“封面”） ---------- */
+.poster{position:relative;flex:none;border-radius:18px;overflow:hidden;background:var(--bg2);width:190px;height:250px}
+.poster .art{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:16px}
+.poster .art .mark{font-size:16px;font-weight:800;color:rgba(20,22,28,.55);letter-spacing:2px}
+.poster .art .tp{font-size:20px;font-weight:900;line-height:1.22;color:#15161B;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 0 rgba(255,255,255,.35)}
+.poster .badge{position:absolute;left:12px;top:12px;height:30px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.88);color:#15161B;font-size:16px;font-weight:800;display:flex;align-items:center}
+.poster .corner{position:absolute;right:12px;top:12px;height:30px;padding:0 10px;border-radius:999px;background:rgba(17,19,24,.72);color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center}
+.poster .sub{position:absolute;left:14px;right:14px;bottom:12px;font-size:16px;font-weight:700;color:rgba(20,22,28,.72)}
+.poster:focus{box-shadow:var(--ring),var(--shadow);transform:scale(1.06);z-index:8}
+
+/* ---------- 首页 ---------- */
+.hero{position:relative;margin:4px 64px 0;height:372px;border-radius:30px;overflow:hidden;background:var(--bg2)}
+.hero .art{position:absolute;inset:0}
+.hero .art::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(90deg,var(--bg) 0%,rgba(255,255,255,0) 58%),
+  linear-gradient(0deg,var(--bg) 0%,rgba(255,255,255,0) 42%)}
+#stage[data-theme="gray"] .hero .art::after{background:
+  linear-gradient(90deg,var(--bg) 0%,rgba(213,213,218,0) 58%),
+  linear-gradient(0deg,var(--bg) 0%,rgba(213,213,218,0) 42%)}
+.hero .body{position:absolute;left:56px;top:0;bottom:0;width:830px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.hero .hchips{display:flex;gap:10px;align-items:center}
+.hero .htitle{font-size:48px;font-weight:900;line-height:1.12;letter-spacing:.5px}
+.hero .hmeta{font-size:23px;color:var(--text2);font-weight:600;display:flex;gap:16px;align-items:center}
+.hero .hdesc{font-size:20px;color:var(--text2);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:720px}
+.hero .hbtns{display:flex;gap:14px;margin-top:6px}
+.hero .preview{position:absolute;right:96px;top:50%;transform:translateY(-50%);width:196px;height:348px;border-radius:22px;overflow:hidden;box-shadow:0 24px 60px rgba(17,19,24,.28);outline:6px solid rgba(255,255,255,.55)}
+.hero .dots{position:absolute;right:96px;bottom:26px;display:flex;gap:8px}
+.hero .dots i{width:9px;height:9px;border-radius:50%;background:var(--text3);opacity:.45}
+.hero .dots i.on{width:26px;border-radius:5px;background:var(--text);opacity:1}
+
+.row{padding:0 64px;margin-top:16px}
+.rowhead{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
+.rowhead .more{margin-left:auto;font-size:21px;font-weight:700;color:var(--text2);padding:8px 16px;border-radius:999px}
+.track{display:flex;gap:20px;overflow:hidden}
+.cont{position:relative;flex:none;width:320px;height:180px;border-radius:20px;overflow:hidden}
+.cont .art{position:absolute;inset:0}
+.cont .shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(10,11,15,.72),rgba(10,11,15,.05) 55%)}
+.cont .ct{position:absolute;left:16px;bottom:30px;right:16px;font-size:20px;font-weight:800;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cont .cs{position:absolute;left:16px;bottom:10px;font-size:15px;color:rgba(255,255,255,.85);font-weight:600}
+.cont .bar{position:absolute;left:18px;right:18px;bottom:30px;height:5px;border-radius:3px;background:rgba(255,255,255,.32);display:none}
+.cont .pr{position:absolute;left:0;right:0;bottom:0;height:44px}
+.cont .pline{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.25)}
+.cont .pline i{display:block;height:100%;background:#fff}
+
+/* ---------- 找剧 ---------- */
+.findhead{display:flex;align-items:center;gap:18px;padding:0 64px;margin-top:10px}
+.searchbox{flex:1;max-width:780px;height:72px;border-radius:999px;background:var(--chip-bg);display:flex;align-items:center;gap:14px;padding:0 28px;font-size:24px;color:var(--text3)}
+.searchbox:focus{box-shadow:var(--ring);transform:none;background:var(--surface)}
+.filters{padding:0 64px;margin-top:18px;display:flex;flex-direction:column;gap:10px}
+.frow{display:flex;align-items:flex-start;gap:12px}
+.frow .lbl{flex:none;width:64px;font-size:20px;color:var(--text3);font-weight:700;padding-top:11px}
+.frow .chips{gap:8px}
+.frow .chip{height:42px;padding:0 16px;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:20px;padding:0 64px;margin-top:22px}
+.grid .poster{width:auto;height:auto;aspect-ratio:190/250}
+
+/* ---------- 排行榜 ---------- */
+.subtabs{display:flex;gap:8px;padding:0 64px;margin-top:4px;align-items:center}
+.subtab{font-size:26px;font-weight:700;color:var(--text2);padding:10px 22px;border-radius:999px}
+.subtab.on{background:var(--chip-bg);color:var(--text)}
+.rankwrap{display:flex;gap:28px;padding:0 64px;margin-top:16px;height:calc(1080px - 104px - 56px - 92px);overflow:hidden}
+.boards{width:210px;flex:none;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.board{padding:13px 20px;border-radius:14px;font-size:23px;font-weight:700;color:var(--text2)}
+.board.on{background:var(--chip-bg);color:var(--text);font-weight:900}
+.ranklist{flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.rankhead{display:flex;align-items:baseline;gap:14px;margin-bottom:2px}
+.rankrow{display:flex;align-items:center;gap:20px;padding:10px 20px 10px 14px;border-radius:20px;background:var(--surface2)}
+.rankno{width:52px;text-align:center;font-size:36px;font-weight:900;font-style:italic;color:var(--text3);flex:none}
+.rankno.top{color:var(--text)}
+.rankrow .poster{width:76px;height:106px;border-radius:12px}
+.rankrow .poster .art{padding:8px}
+.rankrow .poster .art .tp{font-size:12px;-webkit-line-clamp:2}
+.rankrow .poster .art .mark,.rankrow .poster .sub{display:none}
+.rinfo{flex:1;min-width:0}
+.rtitle{font-size:27px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmeta{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:19px;color:var(--text2);font-weight:600}
+.rdesc{font-size:18px;color:var(--text3);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rheat{font-size:18px;color:var(--text2);font-weight:700;margin-top:4px}
+.rheat b{color:var(--text);font-weight:800}
+.racts{display:flex;align-items:center;gap:10px;flex:none}
+
+/* ---------- 新剧 ---------- */
+.cal{display:flex;gap:12px;padding:0 64px;margin-top:6px;align-items:center}
+.calday{width:132px;height:96px;border-radius:18px;background:var(--chip-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.calday.on{background:var(--chip-on-bg);color:var(--chip-on-fg)}
+.calday b{font-size:26px}
+.calday span{font-size:17px;opacity:.75}
+
+/* ---------- 我的 ---------- */
+.minehead{display:flex;align-items:center;gap:18px;padding:0 64px;margin-top:6px}
+.account{margin-left:auto;display:flex;align-items:center;gap:14px;height:72px;padding:0 26px;border-radius:999px;background:var(--chip-bg);font-size:22px;font-weight:700}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:20px}
+.emptypanel{margin:40px 64px 0;border-radius:24px;background:var(--surface2);padding:54px;display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--text2);font-size:24px}
+
+/* ---------- 设置 ---------- */
+.setwrap{padding:0 64px;margin-top:10px;display:flex;flex-direction:column;gap:14px}
+.setrow{display:flex;align-items:center;gap:20px;padding:22px 28px;border-radius:20px;background:var(--surface2)}
+.setrow .k{width:220px;font-size:25px;font-weight:800}
+.setrow .v{font-size:21px;color:var(--text2);flex:1}
+.seg{display:flex;gap:8px}
+.seg .chip{height:46px}
+
+/* ---------- 详情 ---------- */
+.detail{position:absolute;inset:0;overflow:hidden}
+.detail .bg{position:absolute;inset:0}
+.detail .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--bg) 8%,rgba(255,255,255,0) 62%),linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 40%)}
+#stage[data-theme="gray"] .detail .bg::after{background:linear-gradient(0deg,var(--bg) 8%,rgba(213,213,218,0) 62%),linear-gradient(180deg,rgba(213,213,218,.6),rgba(213,213,218,0) 40%)}
+.dtop{position:absolute;top:0;left:0;right:0;height:106px;display:flex;align-items:center;gap:16px;padding:0 64px;z-index:10}
+.dbody{position:absolute;left:64px;right:64px;top:128px;bottom:36px;display:flex;gap:46px}
+.dposter{flex:none;width:300px;height:420px;border-radius:24px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(17,19,24,.25)}
+.dposter .art{position:absolute;inset:0;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
+.dposter .art .tp{font-size:36px;font-weight:900;line-height:1.2;color:#15161B}
+.dinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;padding-top:8px}
+.dtitle{font-size:48px;font-weight:900;line-height:1.15;letter-spacing:.5px}
+.dmeta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:22px;color:var(--text2);font-weight:600}
+.ddesc{font-size:21px;color:var(--text2);line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:1120px}
+.dbtns{display:flex;gap:12px;align-items:center;margin-top:4px}
+.dtabs{display:flex;gap:8px;margin-top:8px}
+.dtab{font-size:24px;font-weight:700;color:var(--text2);padding:8px 20px;border-radius:999px}
+.dtab.on{background:var(--chip-bg);color:var(--text)}
+.epgrid{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;overflow:hidden;max-height:196px;padding-right:4px}
+.ep{height:62px;border-radius:14px;background:var(--chip-bg);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--chip-fg);position:relative}
+.ep.on{background:var(--chip-on-bg);color:var(--chip-on-fg)}
+.ep .lock{position:absolute;right:6px;top:5px;font-size:12px;opacity:.6}
+.relrow{display:flex;gap:16px;margin-top:2px}
+.relrow .poster{width:132px;height:184px;border-radius:14px}
+.relrow .poster .art{padding:10px}
+.relrow .poster .art .tp{font-size:16px;-webkit-line-clamp:2}
+.relrow .poster .art .mark,.relrow .poster .sub{display:none}
+.commentph{border-radius:18px;background:var(--surface2);padding:22px 26px;display:flex;align-items:center;gap:14px;font-size:21px;color:var(--text2)}
+
+/* ---------- 播放页 ---------- */
+.player{position:absolute;inset:0;overflow:hidden;background:var(--bg)}
+.pamb{position:absolute;inset:-60px;filter:blur(80px) saturate(1.15);opacity:.95}
+.pamb::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:.42}
+.pframe{position:absolute;left:50%;top:0;transform:translateX(-50%);width:608px;height:1080px;overflow:hidden;box-shadow:0 0 90px rgba(17,19,24,.25)}
+.pframe .art{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:150px 30px 250px}
+.pframe .watermark{font-size:34px;font-weight:900;color:rgba(20,22,28,.72);line-height:1.25}
+.pframe .ph{font-size:22px;font-weight:800;color:rgba(20,22,28,.55);border:2px dashed rgba(20,22,28,.35);border-radius:14px;padding:10px 14px;align-self:center;text-align:center}
+.pframe .epmark{font-size:44px;font-weight:900;font-style:italic;color:rgba(20,22,28,.5);text-align:right}
+.ptop{position:absolute;left:0;right:0;top:0;height:110px;display:flex;align-items:center;gap:16px;padding:0 40px;z-index:10}
+.ptitle{font-size:28px;font-weight:900;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+.psub{font-size:20px;color:var(--text2);font-weight:700}
+.ptop .right{margin-left:auto;display:flex;gap:10px}
+.prail{position:absolute;right:44px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:18px;align-items:center;z-index:10}
+.railbtn{width:76px;height:82px;border-radius:22px;background:var(--chip-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;font-weight:700;color:var(--text)}
+.railbtn b{font-size:26px;line-height:1}
+.pbottom{position:absolute;left:44px;right:44px;bottom:30px;z-index:10;display:flex;flex-direction:column;gap:14px}
+.dmbar{display:flex;align-items:center;gap:12px;align-self:center;height:58px;padding:0 10px 0 22px;border-radius:999px;background:var(--glass);backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(17,19,24,.12)}
+.dmbar .inp{width:430px;font-size:21px;color:var(--text3);font-weight:600}
+.dmbar .on{height:42px;padding:0 18px;border-radius:999px;background:var(--chip-on-bg);color:var(--chip-on-fg);font-size:19px;font-weight:700;display:flex;align-items:center}
+.dmbar .send{height:42px;padding:0 20px;border-radius:999px;background:var(--chip-bg);font-size:19px;font-weight:700;color:var(--text3)}
+.plinewrap{display:flex;align-items:center;gap:16px;font-size:20px;font-weight:700;color:var(--text2)}
+.pctrl .pillbtn{height:54px;font-size:21px}
+.pctrl .pillbtn.ic{width:64px;padding:0;justify-content:center}
+.pline{flex:1;height:8px;border-radius:4px;background:var(--chip-bg);position:relative}
+.pline i{position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:4px;background:var(--text)}
+.pline em{position:absolute;left:38%;top:-6px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--text);box-shadow:0 0 0 5px var(--bg)}
+.pline .buf{position:absolute;left:0;top:0;bottom:0;width:52%;border-radius:4px;background:var(--text3);opacity:.35}
+.pctrl{display:flex;align-items:center;gap:10px}
+.pctrl .spacer{flex:1}
+.epPanel{position:absolute;right:44px;top:118px;bottom:150px;width:600px;border-radius:26px;background:var(--glass);backdrop-filter:blur(16px);box-shadow:0 24px 60px rgba(17,19,24,.2);padding:24px;display:flex;flex-direction:column;gap:14px;z-index:12}
+.epPanel .epgrid{grid-template-columns:repeat(6,1fr);max-height:none;flex:1;overflow:hidden}
+
+/* ---------- 其他 ---------- */
+.toast{position:absolute;left:50%;bottom:70px;transform:translateX(-50%) translateY(20px);background:var(--inverse-bg);color:var(--inverse-fg);padding:16px 30px;border-radius:999px;font-size:22px;font-weight:700;opacity:0;pointer-events:none;transition:all .18s ease;z-index:99;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hint{position:absolute;left:64px;bottom:10px;font-size:15px;color:var(--text3);z-index:50}
+.ico{display:inline-flex;align-items:center;justify-content:center}
+.ico svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pillbtn.ic{padding:0;width:64px;justify-content:center}
+.railbtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage" data-theme="light"></div></div>
+
+<script>
+/* =========================================================
+   数据（封面用 CSS 渐变生成，标题取自真实红果剧名样本）
+   ========================================================= */
+const PALETTES = [
+  ['#FDE1C3','#F7B7A3'], ['#CFE3FF','#A9C4F5'], ['#FFE3EC','#F6BCD6'], ['#D9F2E3','#A9DCC3'],
+  ['#F3E8FF','#CDB8F0'], ['#FFF3BF','#F7D57A'], ['#D8ECF7','#9FCBE4'], ['#F6E3D5','#D9B49A'],
+  ['#E4F0D0','#BCD9A0'], ['#FADCE6','#E7AFC7'], ['#E3E8F5','#B3BDDB'], ['#FCE8CF','#F0C08E']
+];
+const SERIES = [
+  {t:'重生归来，我收回侯府一切荣华', y:'真人剧', s:'8.6', eps:129, st:'连载中', tags:['重生','宅斗','逆袭'], d:'前世被侯府弃如敝履，重生归来，她步步为营，把属于自己的一切连本带利拿回来。'},
+  {t:'重回七零：我靠赶山打猎娶佳人', y:'真人剧', s:'8.1', eps:96, st:'连载中', tags:['年代','种田','甜宠'], d:'回到 1970 年代的山村，他凭一手打猎本事和时代记忆，撑起一家人的好日子。'},
+  {t:'赛博恶女：我靠修破烂封神', y:'漫剧', s:'8.8', eps:74, st:'连载中', tags:['漫剧','赛博','爽文'], d:'别人修机甲，她修破烂——一锤一个传奇，整个废土都欠她一份人情。'},
+  {t:'重生归来：我不再负偏执的他', y:'真人剧', s:'8.3', eps:88, st:'连载中', tags:['重生','虐恋','救赎'], d:'上一世她避他如蛇蝎，这一世她只想在所有人动他之前，先牵住他的手。'},
+  {t:'749 局奉香拜我三年，只为求我出山', y:'漫剧', s:'8.5', eps:64, st:'已完结', tags:['都市','玄学','爽文'], d:'他在山脚摆了三年香案，终于等到那位肯抬头看他一眼。'},
+  {t:'铁血信使', y:'真人剧', s:'8.0', eps:75, st:'连载中', tags:['年代','谍战','热血'], d:'1934 年，地下交通员带着绝密情报，穿过枪林弹雨向中央苏区进发。'},
+  {t:'每日刷新我的小摊全是极品货', y:'真人剧', s:'8.2', eps:235, st:'连载中', tags:['脑洞','美食','爽文'], d:'摆摊第一天卖出去一碗面，第二天系统就把整条街的好货送到了他摊上。'},
+  {t:'眼盲无敌，师尊突然答应嫁给我', y:'漫剧', s:'8.3', eps:140, st:'连载中', tags:['修仙','爆笑','师徒'], d:'全宗门都以为他眼盲，只有师尊知道，他闭着眼也能看透天机。'},
+  {t:'公路求生榜：他说他要走到公路尽头', y:'AI剧', s:'7.9', eps:60, st:'连载中', tags:['末世','求生','群像'], d:'末世倒计时 5 天，强者登顶，弱者入尘埃，他只剩一辆卡车和一口气。'},
+  {t:'不好意思，我是修仙的', y:'漫剧', s:'8.4', eps:92, st:'已完结', tags:['都市','修仙','反差'], d:'他们忙着开会谈生意，他忙着渡劫——真不好意思，打扰了。'},
+  {t:'万人迷小师妹，她偏要修无情道', y:'真人剧', s:'8.7', eps:110, st:'连载中', tags:['仙侠','群像','逆袭'], d:'全师的师兄都想护着她，她只想一个人，把这条道走下去。'},
+  {t:'离婚后，财阀前妻她追悔莫及', y:'真人剧', s:'7.8', eps:148, st:'已完结', tags:['都市','逆袭','爽文'], d:'签下离婚协议那天，他转身就走，三个月后她才发现自己弄丢了什么。'},
+  {t:'全球终考第一季', y:'真人剧', s:'8.6', eps:80, st:'连载中', tags:['全民','闯关','悬疑'], d:'一场席卷全球的考试，每个人都必须上场，输了就是抹除。'},
+  {t:'他只做创一代', y:'真人剧', s:'8.2', eps:52, st:'连载中', tags:['商战','爽文'], d:'别人做富二代，他偏要从零做起，十年之后，没人再敢看轻他。'},
+  {t:'我的系统居然会打差评', y:'漫剧', s:'8.1', eps:70, st:'已完结', tags:['搞笑','系统','吐槽'], d:'系统天天给他打差评，直到有一天，真的差评变成了真金白银。'},
+  {t:'穿书后我成了反派他奶奶', y:'AI剧', s:'8.0', eps:66, st:'连载中', tags:['穿书','爆笑','亲情'], d:'穿成反派他奶奶，她一键反手，把全家都摆平了。'},
+  {t:'全球死考：最后一门我没有复习', y:'真人剧', s:'8.9', eps:88, st:'连载中', tags:['闯关','悬疑','高潮'], d:'所有人都在压线复习，只有他，什么都没学，却每次满分。'},
+  {t:'闪婚老公是豪门继承人', y:'真人剧', s:'7.6', eps:102, st:'已完结', tags:['甜宠','豪门'], d:'一场仓促的闪婚，她以为自己只是找个人搭伙，没想到对方是整座城的继承人。'},
+  {t:'这个厨子有外挂', y:'漫剧', s:'8.5', eps:128, st:'连载中', tags:['美食','爽文'], d:'一锅迷倒半城人，他只说：祖传的。'},
+  {t:'那年夏天的我们', y:'AI剧', s:'7.7', eps:44, st:'已完结', tags:['青春','治愈'], d:'夏天总是很短，短到只够留下一个人名。'},
+];
+const BOARDS = ['推荐榜','热播榜','臻果榜','预约榜','新剧榜','热搜榜','追更榜','必看榜','收藏榜'];
+const RANK_TABS = ['全部','系列剧','漫剧','真人剧','AI剧'];
+const RNEW_DAYS = [
+  {d:'12-18', w:'今天'}, {d:'12-19', w:'周五'}, {d:'12-20', w:'周六'}, {d:'12-21', w:'周日'},
+  {d:'12-22', w:'周一'}, {d:'12-23', w:'周二'}, {d:'12-24', w:'周三'}, {d:'12-25', w:'周四'}
+];
+
+/* =========================================================
+   状态
+   ========================================================= */
+const state = {
+  page:'home', theme:'light',
+  hero:0, find:{体裁:'全部', 主题:'全部', 设定:'全部', 背景:'全部', 排序:'推荐', 受众:'全部', 状态:'全部', 时间:'全部'},
+  rankTab:'全部', rankBoard:'推荐榜',
+  newDay:0, mineTab:'收藏', detail:0, detailTab:'选集', playEp:12, playOn:true, epPanel:false, epPanelOpen:false,
+  set:{画质:'最高', 连播:'开', 续播:'开'}
+};
+const FIND_ROWS = {
+  体裁:['全部','真人剧','漫剧','AI剧'],
+  主题:['全部','重生','逆袭','甜宠','末世','悬疑','修仙','都市','美食','古装','仙侠','商战','搞笑'],
+  设定:['全部','女强','大女主','战神','神豪','总裁','医生','律师','特工','将军','大小姐','白月光','替身','马甲'],
+  背景:['全部','现代','古代','民国','乡村','校园','职场','豪门','星际','末世','游戏世界','异界','方言'],
+  排序:['推荐','最新上架','最高热度','最高收藏'],
+  受众:['全部','男频','女频'],
+  状态:['全部','已完结','连载中'],
+  时间:['全部','7天内上新','14天内上新','30天内上新']
+};
+
+/* =========================================================
+   小工具
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const stageEl = () => document.getElementById('stage');
+const pal = i => PALETTES[i % PALETTES.length];
+const artBg = (i, angle=135) => `background:
+  radial-gradient(120% 90% at 18% 12%, ${pal(i)[1]} 0%, transparent 62%),
+  radial-gradient(110% 100% at 88% 92%, ${pal(i+3)[1]} 0%, transparent 60%),
+  linear-gradient(${angle}deg, ${pal(i)[0]}, ${pal(i)[1]} 62%, ${pal(i+5)[0]})`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const ICON_PATHS = {
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/>',
+  theme:'<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>',
+  heart:'<path d="M12 20.5S4.8 16 2.8 11.6A5 5 0 0 1 12 6.4a5 5 0 0 1 9.2 5.2C19.2 16 12 20.5 12 20.5z"/>',
+  comment:'<path d="M21 11.6a8 8 0 0 1-8 8H7.4L3 23v-6.2A8 8 0 1 1 21 11.6z"/>',
+  star:'<path d="M12 3.2l2.7 5.5 6 .9-4.4 4.3 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.6l6-.9z"/>',
+  share:'<path d="M4 12v8h16v-8"/><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/>',
+  down:'<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>',
+  block:'<circle cx="12" cy="12" r="8"/><path d="M8.2 8.2l7.6 7.6"/>',
+  prev:'<path d="M6 5v14"/><path d="M19 5l-10 7 10 7z" fill="currentColor" stroke="none"/>',
+  next:'<path d="M18 5v14"/><path d="M5 5l10 7-10 7z" fill="currentColor" stroke="none"/>',
+  pause:'<rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/>',
+  play:'<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor" stroke="none"/>',
+  full:'<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>'
+};
+function ic(n){ return `<span class="ico"><svg viewBox="0 0 24 24">${ICON_PATHS[n]||''}</svg></span>`; }
+
+function posterCard(i, opt={}){
+  const s = SERIES[i % SERIES.length];
+  return `<button class="f poster" data-act="detail" data-id="${i}" ${opt.extra||''}>
+    <div class="art" style="${artBg(i)}">
+      <div class="mark">红果 · 短剧</div>
+      <div class="tp">${esc(s.t)}</div>
+    </div>
+    ${opt.badge !== false ? `<span class="badge">${esc(s.y)}</span>` : ''}
+    ${opt.corner ? `<span class="corner">${esc(opt.corner)}</span>` : ''}
+    <span class="sub"></span>
+  </button>`;
+}
+function posterLabel(i){
+  const s = SERIES[i % SERIES.length];
+  return s.t + ' / ' + s.y + ' / ' + s.score + '分 / 全' + s.eps + '集 ' + s.st;
+}
+
+/* =========================================================
+   顶栏
+   ========================================================= */
+function topbar(active){
+  const tabs = [['home','首页'],['find','找剧'],['rank','排行榜'],['new','新剧'],['mine','我的']];
+  return `<div class="topbar">
+    <div class="brand"><span class="leaf"></span>红果TV</div>
+    <div class="navtabs">
+      ${tabs.map(([k,l]) => `<button class="f navtab ${active===k?'active':''}" data-act="nav" data-to="${k}">${l}</button>`).join('')}
+    </div>
+    <div class="topright">
+      <button class="f pillbtn" data-act="toast" data-msg="主题：${state.theme==='light'?'白':'灰'}（点一下切到${state.theme==='light'?'灰':'白'}）" data-theme-toggle="1">${ic('theme')} ${state.theme==='light'?'白':'灰'}色主题</button>
+      <button class="f iconbtn" data-act="nav" data-to="find" title="搜索">${ic('search')}</button>
+      <button class="f iconbtn" data-act="nav" data-to="settings" title="设置">${ic('gear')}</button>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   页面：首页（PandaTv 式：Hero 轮播 + 海报栏）
+   ========================================================= */
+function viewHome(){
+  const h = state.hero % 5;
+  const hero = SERIES[h];
+  const hero2 = SERIES[(h+7)%SERIES.length];
+  const cont = [0,1,2,3].map((k,i)=> {
+    const s = SERIES[(i+5)%SERIES.length]; const pct = [38,64,17,82][i];
+    return `<button class="f cont" data-act="play" data-id="${(i+5)%SERIES.length}" data-ep="${[12,7,3,21][i]}">
+      <div class="art" style="${artBg(i+5, 120)}"></div><div class="shade"></div>
+      <div class="ct">${esc(s.t)}</div>
+      <div class="cs">第 ${[12,7,3,21][i]} 集 · 已看到 ${pct}%</div>
+      <div class="pr"><div class="bar" style="display:block"><i style="width:${pct}%"></i></div></div>
+    </button>`;
+  }).join('');
+  return `${topbar('home')}
+  <div class="hero">
+    <div class="art" style="${artBg(h+2, 115)}"></div>
+    <div class="body">
+      <div class="hchips">
+        <span class="tag" style="background:var(--inverse-bg);color:var(--inverse-fg)">${esc(hero.y)}</span>
+        <span class="tag">${esc(hero.tags[0])}</span><span class="tag">${esc(hero.tags[1])}</span>
+        <span class="tag" style="color:var(--gold);background:transparent;font-size:21px">★ ${hero.s}</span>
+      </div>
+      <div class="htitle">${esc(hero.t)}</div>
+      <div class="hmeta"><span>全 ${hero.eps} 集</span><span>·</span><span>${hero.st}</span><span>·</span><span>${esc(hero.tags.join(' / '))}</span></div>
+      <div class="hdesc">${esc(hero.d)}</div>
+      <div class="hbtns">
+        <button class="f btn primary" data-act="play" data-id="${h}" data-ep="1">▶ 播放第 1 集</button>
+        <button class="f btn" data-act="detail" data-id="${h}">详情</button>
+        <button class="f btn" data-act="toast" data-msg="预约（首版预留）">＋ 预约</button>
+      </div>
+    </div>
+    <div class="preview" style="${artBg(h, 160)}"></div>
+    <div class="dots">${[0,1,2,3,4].map(k=>`<i class="${k===h?'on':''}"></i>`).join('')}</div>
+  </div>
+
+  <div class="row" style="margin-top:22px">
+    <div class="rowhead"><div class="h2">继续观看</div><span class="tiny">自动连播 · 断点续播</span><button class="f more" data-act="nav" data-to="mine">全部历史 ›</button></div>
+    <div class="track">${cont}</div>
+  </div>
+
+  <div class="row">
+    <div class="rowhead"><div class="h2">热播精选</div><span class="tiny">按红果热度 · 每日更新 · 含预约 / 上新</span><button class="f more" data-act="nav" data-to="rank">排行榜 ›</button></div>
+    <div class="track">${Array.from({length:8},(_,k)=>posterCard(k, {corner: k%3===0?'热度 '+((9-k)*137)+'万':''})).join('')}</div>
+  </div>
+
+`;
+}
+
+/* =========================================================
+   页面：找剧
+   ========================================================= */
+function viewFind(){
+  const f = state.find;
+  const rows = Object.keys(FIND_ROWS).map(k => `
+    <div class="frow"><div class="lbl">${k}</div><div class="chips">
+      ${FIND_ROWS[k].map(v => `<button class="f chip ${f[k]===v?'on':''}" data-act="find" data-k="${k}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}
+    </div></div>`).join('');
+  return `${topbar('find')}
+  <div class="findhead">
+    <div class="h1">找剧</div>
+    <button class="f searchbox" data-act="toast" data-msg="搜索输入：遥控器数字键 / 拼音首字母 / 手机扫码输入（首版预留）">⌕ 输入剧名 / 关键词</button>
+    <button class="f btn primary" data-act="toast" data-msg="搜索（首版预留）">搜索</button>
+  </div>
+  <div class="filters" style="margin-top:14px">${rows}</div>
+  <div class="grid">
+    ${Array.from({length:14},(_,k)=>posterCard((k*3+1)%SERIES.length, {corner: k===0?'热播':''})).join('')}
+  </div>`;
+}
+
+/* =========================================================
+   页面：排行榜
+   ========================================================= */
+function viewRank(){
+  const items = [0,1,4,2,5,6].map((idx,k)=>{
+    const s = SERIES[(idx+state.rankBoard.length)%SERIES.length];
+    return `<div class="rankrow">
+      <div class="rankno ${k<3?'top':''}">${k+1}</div>
+      <button class="f poster" data-act="detail" data-id="${(idx+state.rankBoard.length)%SERIES.length}" style="width:76px;height:106px;border-radius:12px">
+        <div class="art" style="${artBg(idx+3)}"><div class="tp" style="font-size:12px">${esc(s.t)}</div></div>
+      </button>
+      <div class="rinfo">
+        <div class="rtitle">${esc(s.t)}</div>
+        <div class="rmeta"><span class="tag">${esc(s.y)}</span><span class="tag">${esc(s.tags[0])}</span><span>全 ${s.eps} 集</span><span>★ ${s.s}</span></div>
+        <div class="rdesc">${esc(s.d)}</div>
+        <div class="rheat">🔥 <b>${(99-k*11.3).toFixed(1)} 万</b> 推荐值</div>
+      </div>
+      <div class="racts">
+        <button class="f btn primary sm" data-act="play" data-id="${(idx+state.rankBoard.length)%SERIES.length}" data-ep="1">▶ 播放</button>
+        <button class="f btn sm" data-act="detail" data-id="${(idx+state.rankBoard.length)%SERIES.length}">详情</button>
+        <button class="f btn sm" data-act="toast" data-msg="不想看（首版预留）">不想看</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `${topbar('rank')}
+  <div class="findhead" style="margin-top:0"><div class="h1">排行榜</div>
+    <div class="chips" style="margin-left:18px">
+      ${RANK_TABS.map(t=>`<button class="f chip ${state.rankTab===t?'on':''}" data-act="ranktab" data-v="${esc(t)}">${esc(t)}</button>`).join('')}
+    </div>
+  </div>
+  <div class="rankwrap">
+    <div class="boards">
+      ${BOARDS.map(b=>`<button class="f board ${state.rankBoard===b?'on':''}" data-act="board" data-v="${esc(b)}">${esc(b)}</button>`).join('')}
+    </div>
+    <div class="ranklist">
+      <div class="rankhead"><div class="h2">${esc(state.rankBoard)}</div><span class="tiny">今日已更新 · 基于红果观看 / 互动及个人兴趣排序</span>
+        <button class="f btn sm" style="margin-left:auto" data-act="toast" data-msg="榜单切换（首版预留）">总榜 ▾</button>
+      </div>
+      ${items}
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   页面：新剧（上新日历）
+   ========================================================= */
+function viewNew(){
+  const days = RNEW_DAYS.map((d,i)=>`<button class="f calday ${state.newDay===i?'on':''}" data-act="newday" data-i="${i}"><b>${d.d}</b><span>${d.w}</span></button>`).join('');
+  return `${topbar('new')}
+  <div class="findhead" style="margin-top:0"><div class="h1">新剧</div>
+    <span class="tiny" style="margin-left:10px">按日查看上新 · 可预约</span></div>
+  <div class="cal">${days}</div>
+  <div class="row" style="margin-top:18px">
+    <div class="rowhead"><div class="h2">${state.newDay===0?'今日上新':'12-'+ (18+state.newDay) + ' 上线'}</div><span class="tiny">开播后自动提醒（追更 / 预约）</span></div>
+    <div class="track">${Array.from({length:7},(_,k)=>posterCard((k+state.newDay*2+8)%SERIES.length, {corner: k<4?'预约':'已预约'})).join('')}</div>
+  </div>
+  <div class="row">
+    <div class="rowhead"><div class="h2">本周待上线</div><span class="tiny">点「预约」上线时提醒</span></div>
+    <div class="track">${Array.from({length:7},(_,k)=>posterCard((k+12)%SERIES.length, {corner: '预约'})).join('')}</div>
+  </div>`;
+}
+
+/* =========================================================
+   页面：我的（收藏 / 历史 / 点赞 / 追更 / 预约 / 下载）
+   ========================================================= */
+function viewMine(){
+  const tabs = ['收藏','历史','点赞','追更','预约','下载'];
+  const body = state.mineTab === '下载'
+    ? `<div class="emptypanel"><div style="font-size:34px;font-weight:800;color:var(--text)">下载 <span class="res">预留</span></div>
+        <div>首版不做离线下载；此页为位置预留。</div></div>`
+    : `${state.mineTab==='历史' ? `<div class="filters" style="padding:0;margin:0 0 14px"><div class="frow"><div class="lbl">体裁</div><div class="chips">${['全部','真人剧','漫剧','AI剧'].map(v=>`<button class="f chip ${v==='全部'?'on':''}" data-act="toast" data-msg="筛选：${v}">${v}</button>`).join('')}</div></div></div>` : ''}
+       <div class="grid" style="padding:0;margin-top:0">${Array.from({length:14},(_,k)=>posterCard((k*2+state.mineTab.length)%SERIES.length, {corner: state.mineTab==='历史'?'看到第'+(8+k*3)+'集':''})).join('')}</div>`;
+  return `${topbar('mine')}
+  <div class="minehead">
+    <div class="h1">我的</div>
+    <button class="f account" data-act="toast" data-msg="扫码登录（首版预留）：电视显示二维码，手机红果扫一扫">
+      <span class="avatar">◐</span>未登录 · 扫码登录 <span class="res">预留</span>
+    </button>
+  </div>
+  <div class="subtabs" style="margin-top:18px">
+    ${tabs.map(t=>`<button class="f subtab ${state.mineTab===t?'on':''}" data-act="minetab" data-v="${esc(t)}">${esc(t)}</button>`).join('')}
+    <button class="f subtab" data-act="toast" data-msg="消息中心（首版预留）">消息 <span class="res">预留</span></button>
+  </div>
+  <div style="padding:0 64px;margin-top:14px">${body}</div>`;
+}
+
+/* =========================================================
+   页面：设置
+   ========================================================= */
+function viewSettings(){
+  const seg = (cur, opts, act) => `<div class="seg">${opts.map(o=>`<button class="f chip ${cur===o?'on':''}" data-act="${act}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  const SETKEYS = ['画质','连播','续播'];
+  return `${topbar('')}
+  <div class="findhead" style="margin-top:0"><div class="h1">设置</div><span class="tiny" style="margin-left:10px">红果TV v0.1.0（设计稿）</span></div>
+  <div class="setwrap">
+    <div class="setrow"><div class="k">主题</div><div class="v">白 / 灰（默认白，无黑色主题）</div>${seg(state.theme==='light'?'白':'灰', ['白','灰'], 'theme')}</div>
+    <div class="setrow"><div class="k">画质</div><div class="v">默认选最高清晰度（1080p）</div>${seg(state.set.画质, ['最高','1080p','720p','540p'], 'set0')}</div>
+    <div class="setrow"><div class="k">自动连播</div><div class="v">播完自动下一集 / 下一季</div>${seg(state.set.连播, ['开','关'], 'set1')}</div>
+    <div class="setrow"><div class="k">断点续播</div><div class="v">记住上次看到哪一集、哪一秒</div>${seg(state.set.续播, ['开','关'], 'set2')}</div>
+    <div class="setrow"><div class="k">弹幕</div><div class="v">弹幕显示 / 发送、点赞回复（首版不开发）</div><span class="res">预留</span></div>
+    <div class="setrow"><div class="k">评论 / 剧评</div><div class="v">评论区（右侧展开）、剧评（首版不开发）</div><span class="res">预留</span></div>
+    <div class="setrow"><div class="k">数据与缓存</div><div class="v">清除封面 / 播放缓存</div><button class="f chip" data-act="toast" data-msg="缓存已清理（设计稿演示）">清理缓存</button></div>
+    <div class="setrow"><div class="k">检查更新</div><div class="v">GitHub Release 下载与校验</div><button class="f chip" data-act="toast" data-msg="当前已是最新版本（设计稿）">检查更新</button></div>
+    <div class="setrow"><div class="k">关于 / 反馈</div><div class="v">非官方客户端 · 与红果官方无关</div><button class="f chip" data-act="toast" data-msg="反馈（首版预留）">反馈</button></div>
+  </div>`;
+}
+
+/* =========================================================
+   页面：详情
+   ========================================================= */
+function viewDetail(){
+  const i = state.detail % SERIES.length; const s = SERIES[i];
+  const rel = [1,2,3,4,5].map(k=>posterCard((i+k+3)%SERIES.length, {badge:false})).join('').replaceAll('class="f poster"','class="f poster"');
+  const eps = Array.from({length:27},(_,k)=>{
+    const n = k+1;
+    return `<button class="f ep ${n===state.playEp?'on':''}" data-act="play" data-id="${i}" data-ep="${n}">${n}${n>18?'<span class="lock">•</span>':''}</button>`;
+  }).join('');
+  let tabBody = '';
+  if(state.detailTab === '选集') tabBody = `<div class="epgrid">${eps}</div>
+      <div class="tiny" style="margin-top:8px">全 ${s.eps} 集 · 1–27 显示 · 自动连播 <span class="tiny">（锁定集/付费集不在本项目范围）</span></div>`;
+  else if(state.detailTab === '简介') tabBody = `<div class="ddesc" style="-webkit-line-clamp:5;max-width:none;font-size:22px">${esc(s.d)}<br><br>导演：—　主演：—　出品：红果短剧<br>${esc(s.tags.join(' · '))} · ${esc(s.y)} · ${s.st} · 全 ${s.eps} 集</div>`;
+  else if(state.detailTab === '评论') tabBody = `<div class="commentph"><span class="res">预留</span> 评论区（右侧展开）· 首版不开发，位置保留</div>
+      <div class="commentph" style="margin-top:12px"><span class="res">预留</span> 发评论 / 回复 / 点赞 —— 首版不开发</div>`;
+  else tabBody = `<div class="commentph"><span class="res">预留</span> 剧评 · 首版不开发，位置保留</div>
+      <div class="commentph" style="margin-top:12px"><span class="res">预留</span> 写剧评 / 评分 —— 首版不开发</div>`;
+  return `<div class="detail">
+    <div class="bg" style="${artBg(i+1, 115)}"></div>
+    <div class="dtop">
+      <button class="f iconbtn" data-act="back">‹</button>
+      <div class="tiny">返回</div>
+      <div class="topright">
+        <button class="f pillbtn" data-act="toast" data-msg="分享链接：手机红果 App 可直接打开（首版预留）">分享</button>
+      </div>
+    </div>
+    <div class="dbody">
+      <div class="dposter" style="${artBg(i, 140)}"><div class="art"><div class="mark" style="font-size:18px;font-weight:800;color:rgba(20,22,28,.55);letter-spacing:2px">红果 · 短剧</div><div class="tp">${esc(s.t)}</div></div></div>
+      <div class="dinfo">
+        <div class="dtitle">${esc(s.t)}</div>
+        <div class="dmeta">
+          <span class="tag" style="background:var(--inverse-bg);color:var(--inverse-fg)">${esc(s.y)}</span>
+          ${s.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}
+          <span style="color:var(--gold);font-weight:800">★ ${s.s}</span><span>·</span><span>全 ${s.eps} 集</span><span>·</span><span>${s.st}</span>
+        </div>
+        <div class="ddesc">${esc(s.d)}</div>
+        <div class="dbtns">
+          <button class="f btn primary" data-act="play" data-id="${i}" data-ep="${state.playEp}">▶ 继续播放 第 ${state.playEp} 集</button>
+          <button class="f btn" data-act="toast" data-msg="收藏（首版存本机）">＋ 收藏</button>
+          <button class="f btn" data-act="toast" data-msg="预约（首版预留）">🔔 预约</button>
+          <button class="f btn" data-act="toast" data-msg="下载（首版预留）">↓ 下载</button>
+        </div>
+        <div class="dtabs">
+          ${['选集','简介','评论','剧评'].map(t=>`<button class="f dtab ${state.detailTab===t?'on':''}" data-act="dtab" data-v="${esc(t)}">${esc(t)}${t==='评论'||t==='剧评'?' <span class="res">预留</span>':''}</button>`).join('')}
+        </div>
+        ${tabBody}
+        <div class="h2" style="font-size:26px;margin-top:6px">相关推荐</div>
+        <div class="relrow">${rel}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   页面：播放
+   ========================================================= */
+function viewPlayer(){
+  const i = state.detail % SERIES.length; const s = SERIES[i];
+  const epNo = state.playEp;
+  const rail = [
+    ['heart','点赞', '3.2万', 'toast'], ['comment','评论','预留','toast'], ['star','收藏','本机','toast'],
+    ['share','分享','','toast'], ['down','下载','预留','toast'], ['block','不感兴趣','','toast']
+  ].map(([icn,lb,ct,act])=>`<button class="f railbtn" data-act="${act}" data-msg="${lb}（首版${lb==='评论'||lb==='下载'?'预留':'存本机'}）">${ic(icn)}<span>${lb}</span>${ct?`<span style="font-size:13px;color:var(--text3);font-weight:700">${ct}</span>`:''}</button>`).join('');
+  const eps = Array.from({length:42},(_,k)=>{
+    const n = k+1;
+    return `<button class="f ep ${n===epNo?'on':''}" data-act="playep" data-ep="${n}">${n}${n>30?'<span class="lock">•</span>':''}</button>`;
+  }).join('');
+  return `<div class="player">
+    <div class="pamb" style="${artBg(i+2, 110)}"></div>
+    <div class="pframe" style="${artBg(i, 160)}">
+      <div class="art">
+        <div class="watermark">${esc(s.t)}</div>
+        <div class="ph">竖屏 9:16 播放画面（设计稿占位）<br>两侧：剧照模糊底 + 主题色渐变</div>
+        <div class="epmark">EP ${String(epNo).padStart(2,'0')}</div>
+      </div>
+    </div>
+    <div class="ptop">
+      <button class="f iconbtn" data-act="back">‹</button>
+      <div><div class="ptitle">${esc(s.t)}</div><div class="psub">第 ${epNo} 集 / 全 ${s.eps} 集 · ${esc(s.y)}</div></div>
+    </div>
+    <div class="prail">${rail}</div>
+    <div class="pbottom">
+      <div class="dmbar">
+        <span class="on">弹幕 <span class="res" style="margin-left:6px">预留</span></span>
+        <span class="inp">发条弹幕…（首版不开发，位置预留）</span>
+        <span class="send">发送</span>
+      </div>
+      <div class="plinewrap">
+        <span>01:12</span>
+        <div class="pline"><div class="buf"></div><i></i><em></em></div>
+        <span>02:38</span>
+      </div>
+      <div class="pctrl">
+        <button class="f pillbtn ic" data-act="toast" data-msg="上一集">${ic('prev')}</button>
+        <button class="f pillbtn ic" data-act="playtoggle" data-msg="播放 / 暂停">${state.playOn?ic('pause'):ic('play')}</button>
+        <button class="f pillbtn ic" data-act="toast" data-msg="下一集">${ic('next')}</button>
+        <span class="spacer"></span>
+        <button class="f pillbtn" data-act="eppanel" data-msg="选集">选集 · 全 ${s.eps} 集</button>
+        <button class="f pillbtn" data-act="toast" data-msg="自动连播：开">连播 开</button>
+        <button class="f pillbtn" data-act="toast" data-msg="清晰度：1080p（最高）">清晰度 1080p</button>
+        <button class="f pillbtn" data-act="toast" data-msg="倍速：1.0x">1.0x</button>
+        <button class="f pillbtn ic" data-act="toast" data-msg="全屏">${ic('full')}</button>
+      </div>
+    </div>
+    ${state.epPanel ? `<div class="epPanel">
+      <div style="display:flex;align-items:center;gap:12px"><div class="h2" style="font-size:28px">选集</div><span class="tiny">全 ${s.eps} 集</span>
+        <button class="f iconbtn" style="margin-left:auto" data-act="eppanel">✕</button></div>
+      <div class="epgrid">${eps}</div>
+    </div>` : ''}
+  </div>`;
+}
+
+/* =========================================================
+   渲染 & 事件
+   ========================================================= */
+function render(focusSel){
+  const views = {home:viewHome, find:viewFind, rank:viewRank, new:viewNew, mine:viewMine, settings:viewSettings, detail:viewDetail, player:viewPlayer};
+  const html = (views[state.page] || viewHome)();
+  const st = stageEl();
+  st.dataset.theme = state.theme;
+  st.innerHTML = html + `<div class="toast" id="toast"></div>`;
+  fit();
+  if(focusSel){ const el = st.querySelector(focusSel); if(el) el.focus(); }
+}
+function fit(){
+  const st = stageEl();
+  const s = Math.min(window.innerWidth/1920, window.innerHeight/1080);
+  st.style.transform = `scale(${s})`;
+}
+window.addEventListener('resize', fit);
+
+let toastT;
+function toast(msg){
+  const t = document.getElementById('toast'); if(!t) return;
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(()=>t.classList.remove('show'), 1700);
+}
+
+const ACTIONS = {
+  nav(el){ state.page = el.dataset.to; state.epPanel=false; render(`.navtab[data-to="${state.page}"]`); },
+  back(){ if(state.page==='player'||state.page==='detail'||state.page==='settings'){ state.page='home'; state.epPanel=false; render(`.navtab[data-to="home"]`);} else { state.page='home'; render(`.navtab[data-to="home"]`);} },
+  detail(el){ state.detail = +el.dataset.id; state.detailTab='选集'; state.page='detail'; render('.dtab.on'); },
+  play(el){ state.detail = +(el.dataset.id ?? state.detail); state.playEp = +(el.dataset.ep ?? 1); state.page='player'; state.epPanel=false; render('.pctrl .pillbtn'); },
+  playep(el){ state.playEp = +el.dataset.ep; state.epPanel=false; render('.pctrl .pillbtn'); },
+  eppanel(){ state.epPanel = !state.epPanel; render(state.epPanel ? '.epPanel .ep.on' : '.pctrl .pillbtn'); },
+  playtoggle(){ state.playOn = !state.playOn; render('.pctrl .pillbtn'); toast(state.playOn ? '继续播放（设计稿）' : '已暂停（设计稿）'); },
+  find(el){ state.find[el.dataset.k] = el.dataset.v; render(`.chip[data-act="find"][data-k="${el.dataset.k}"][data-v="${CSS.escape(el.dataset.v)}"]`); },
+  ranktab(el){ state.rankTab = el.dataset.v; render(`.chip[data-act="ranktab"][data-v="${CSS.escape(el.dataset.v)}"]`); },
+  board(el){ state.rankBoard = el.dataset.v; render(`.board[data-v="${CSS.escape(el.dataset.v)}"]`); },
+  newday(el){ state.newDay = +el.dataset.i; render(`.calday[data-i="${el.dataset.i}"]`); },
+  minetab(el){ state.mineTab = el.dataset.v; render(`.subtab[data-v="${CSS.escape(el.dataset.v)}"]`); },
+  dtab(el){ state.detailTab = el.dataset.v; render(`.dtab[data-v="${CSS.escape(el.dataset.v)}"]`); },
+  theme(el){ state.theme = state.theme==='light'?'gray':'light'; render('.setrow .chip.on'); toast('主题：'+(state.theme==='light'?'白':'灰')); },
+  set0(el){ state.set.画质 = el.dataset.v; render(`.chip[data-act="set0"][data-v="${CSS.escape(el.dataset.v)}"]`); },
+  set1(el){ state.set.连播 = el.dataset.v; render(`.chip[data-act="set1"][data-v="${CSS.escape(el.dataset.v)}"]`); toast('自动连播：'+el.dataset.v); },
+  set2(el){ state.set.续播 = el.dataset.v; render(`.chip[data-act="set2"][data-v="${CSS.escape(el.dataset.v)}"]`); toast('断点续播：'+el.dataset.v); },
+  toast(el){ toast(el.dataset.msg || '（设计稿占位）'); }
+};
+
+// 主题切换（顶栏按钮 & 设置页都走这里）
+function clickHandler(e){
+  const el = e.target.closest('[data-act]');
+  if(!el) return;
+  if(el.dataset.themeToggle){ state.theme = state.theme==='light'?'gray':'light'; render('.topright .pillbtn[data-theme-toggle]'); return; }
+  const fn = ACTIONS[el.dataset.act];
+  if(fn) fn(el);
+}
+stageEl().addEventListener('click', clickHandler);
+
+// 空间导航
+function focusables(){
+  return Array.from(stageEl().querySelectorAll('.f')).filter(el => el.offsetParent !== null);
+}
+function moveFocus(dir){
+  const cur = document.activeElement;
+  const list = focusables();
+  if(!cur || !cur.classList.contains('f')){ if(list[0]) list[0].focus(); return; }
+  const r = cur.getBoundingClientRect(); const cx = r.left+r.width/2, cy = r.top+r.height/2;
+  let best = null, bs = Infinity;
+  for(const el of list){
+    if(el === cur) continue;
+    const b = el.getBoundingClientRect(); const ex = b.left+b.width/2, ey = b.top+b.height/2;
+    const dx = ex-cx, dy = ey-cy;
+    if(dir==='left' && dx > -8) continue;
+    if(dir==='right' && dx < 8) continue;
+    if(dir==='up' && dy > -8) continue;
+    if(dir==='down' && dy < 8) continue;
+    const primary = (dir==='left'||dir==='right') ? Math.abs(dx) : Math.abs(dy);
+    const secondary = (dir==='left'||dir==='right') ? Math.abs(dy) : Math.abs(dx);
+    const score = primary + secondary*2.2;
+    if(score < bs){ bs = score; best = el; }
+  }
+  if(best) best.focus();
+}
+document.addEventListener('keydown', e => {
+  const k = e.key;
+  if(k === 'ArrowLeft'){ e.preventDefault(); moveFocus('left'); }
+  else if(k === 'ArrowRight'){ e.preventDefault(); moveFocus('right'); }
+  else if(k === 'ArrowUp'){ e.preventDefault(); moveFocus('up'); }
+  else if(k === 'ArrowDown'){ e.preventDefault(); moveFocus('down'); }
+  else if(k === 'Enter'){ const cur = document.activeElement; if(cur && cur.classList.contains('f')){ e.preventDefault(); cur.click(); } }
+  else if(k === 'Escape' || k === 'Backspace'){ e.preventDefault(); if(state.epPanel){ state.epPanel=false; render('.pctrl .pillbtn'); } else ACTIONS.back(); }
+  else if(k === ' ' && state.page==='player'){ e.preventDefault(); ACTIONS.playtoggle(); }
+  else if((k === 'm' || k === 'M' || k === 'Menu') && state.page==='player'){ ACTIONS.eppanel(); }
+});
+
+/* 启动 */
+render('.navtab.active');
+</script>
+</body>
+</html>
