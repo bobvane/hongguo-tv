@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
@@ -58,6 +62,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
@@ -132,10 +137,25 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var loadToken by remember { mutableIntStateOf(0) }
     var prefetchJob by remember { mutableStateOf<Job?>(null) }
     var prefetchEpId by remember { mutableStateOf<String?>(null) }
+    var epsLoading by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
+    var playerRetry by remember { mutableIntStateOf(0) }
+    val osdHideSec = remember { Prefs.osdHideSec }
+    var osdVisible by remember { mutableStateOf(true) }
+    var pokeKey by remember { mutableIntStateOf(0) }
+    var immersive by remember { mutableStateOf(false) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
-    val player = remember { ExoPlayer.Builder(ctx).build() }
+    val bufferSec = remember { Prefs.bufferSec }
+    val player = remember {
+        val minBuf = maxOf(bufferSec * 1000, 15_000)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(minBuf, maxOf(minBuf * 4, 120_000), 2_500, 5_000)
+            .build()
+        ExoPlayer.Builder(ctx).setLoadControl(loadControl).build()
+    }
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     // 播放时保持屏幕常亮（拦截系统屏保/休眠）
     DisposableEffect(Unit) {
@@ -144,9 +164,9 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         onDispose { w?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    suspend fun load(target: Episode, preferIdx: Int? = null) {
+    suspend fun load(target: Episode, preferIdx: Int? = null, attempt: Int = 0) {
         val token = ++loadToken
-        err = null; ready = false; playing = false; posMs = 0; durMs = 0
+        err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false
         val pj = prefetchJob
         if (prefetchEpId == target.id && pj != null && pj.isActive) {
             // 正好在预缓存这一集：等它下完/解完，直接本地播放（无下载进度条）
@@ -195,10 +215,33 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             val resume = Prefs.pos(target.id)
             if (resume in 1_000..3_600_000) player.seekTo(resume)
             player.setPlaybackSpeed(SPEEDS[speedIdx])
+            player.playWhenReady = false
             player.prepare()
+            // 起播缓冲：缓冲够 bufferSec 秒（或整集已缓冲完）再开始播放
+            val needMs = bufferSec * 1000L
+            val t0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t0 < 20_000) {
+                if (token != loadToken) return
+                val dur = player.duration
+                val buffered = player.bufferedPosition
+                if (player.playbackState == Player.STATE_READY && (dur in 1..needMs || buffered >= needMs)) break
+                if (player.playbackState == Player.STATE_ENDED) break
+                status = "缓冲中 ${(buffered / 1000).coerceAtLeast(0)}s / ${bufferSec}s…"
+                delay(100)
+            }
+            if (token != loadToken) return
+            started = true
             player.playWhenReady = true
         } catch (t: Throwable) {
-            if (token == loadToken) err = t.message ?: t.toString()
+            if (token != loadToken) return
+            if (attempt < 2) {
+                // 网络抖动/下载中断：自动重试（.part 断点续传），不弹错误框
+                status = "网络异常，正在重试（${attempt + 1}/2）…"
+                delay(1200L * (attempt + 1))
+                if (token == loadToken) load(target, preferIdx, attempt + 1)
+            } else {
+                err = t.message ?: t.toString()
+            }
         }
     }
 
@@ -258,6 +301,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 when (s) {
                     Player.STATE_READY -> {
                         ready = true
+                        playerRetry = 0
                         status = ""
                         durMs = player.duration.coerceAtLeast(0)
                     }
@@ -273,7 +317,17 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 if (isPlaying && status.startsWith("缓冲")) status = ""
             }
             override fun onPlayerError(error: PlaybackException) {
-                err = "播放失败：${error.errorCodeName} ${error.message ?: ""}"
+                if (playerRetry < 2) {
+                    playerRetry++
+                    status = "播放出错，正在自动重试（$playerRetry/2）…"
+                    scope.launch {
+                        delay(900)
+                        val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+                        load(target, qualityIdx)
+                    }
+                } else {
+                    err = "播放失败：${error.errorCodeName} ${error.message ?: ""}"
+                }
             }
         }
         player.addListener(l)
@@ -306,9 +360,50 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
     }
 
-    BackHandler(enabled = popup != Popup.NONE) { popup = Popup.NONE }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+
+    // 控制栏自动隐藏（秒数可在设置里改：5 / 10 / 不隐藏）；弹窗打开或全屏时不隐藏
+    LaunchedEffect(pokeKey, popup, osdHideSec, immersive, ready) {
+        if (ready && popup == Popup.NONE && !immersive && osdHideSec > 0) {
+            delay(osdHideSec * 1000L)
+            osdVisible = false
+        }
+    }
+    // 隐藏时焦点放到根节点（这样任意键都能唤回控制栏）；重新显示时焦点还给「暂停/播放」
+    LaunchedEffect(osdVisible) {
+        if (!osdVisible) {
+            delay(60)
+            runCatching { rootFocus.requestFocus() }
+        } else if (popup == Popup.NONE) {
+            delay(80)
+            runCatching { playFocus.requestFocus() }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocus).focusable()
+            .onPreviewKeyEvent { ev ->
+            if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                // 返回键自己接管：全屏 → 退出全屏；控制栏隐藏 → 显示控制栏；弹窗 → 关弹窗；错误框 → 关错误框；否则离开播放页
+                when {
+                    immersive -> { immersive = false; osdVisible = true; pokeKey++ }
+                    !osdVisible -> { osdVisible = true; pokeKey++ }
+                    popup != Popup.NONE -> popup = Popup.NONE
+                    err != null -> err = null
+                    else -> st.back()
+                }
+                return@onPreviewKeyEvent true
+            }
+            when {
+                // 全屏：任意键退出全屏并显示控制栏
+                immersive -> { immersive = false; osdVisible = true; pokeKey++; true }
+                // 控制栏隐藏：任意键先把控制栏叫出来（不触发按钮）
+                !osdVisible -> { osdVisible = true; pokeKey++; true }
+                else -> { pokeKey++; false }
+            }
+        }
+    ) {
         // 剧照模糊底：取 40px 小图放大（API 28 无 Modifier.blur）
         AsyncImage(
             model = ImageRequest.Builder(ctx).data(r.cover).size(40).build(),
@@ -337,7 +432,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             modifier = Modifier.fillMaxSize()
         )
 
-        Row(
+        if (osdVisible && !immersive) Row(
             Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -356,7 +451,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             }
         }
 
-        Column(
+        if (osdVisible && !immersive) Column(
             Modifier.align(Alignment.CenterEnd).padding(end = 26.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -371,7 +466,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             PvBtn("↓\n下载", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("下载（首版预留）") }
         }
 
-        if (err != null || !ready) {
+        if (err != null || !ready || !started) {
             Column(
                 Modifier.align(Alignment.Center).clip(RoundedCornerShape(18.dp))
                     .background(Color(0xCC111318)).padding(horizontal = 28.dp, vertical = 20.dp),
@@ -389,6 +484,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                 load(target)
                             }
                         }, primary = true)
+                        TvButton("关闭", onClick = { err = null })
                         TvButton("返回", onClick = { st.back() })
                     }
                 } else {
@@ -397,7 +493,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             }
         }
 
-        Column(
+        if (osdVisible && !immersive) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = 34.dp, end = 34.dp, bottom = 22.dp)
         ) {
@@ -423,6 +519,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             ) {
                 PvBtn("⏪ 10s") { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
                 PvBtn(if (playing) "⏸ 暂停" else "▶ 播放", primary = true, modifier = Modifier.focusRequester(playFocus)) {
+                    err = null
                     if (player.isPlaying) player.pause()
                     else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
                     else player.play()
@@ -443,11 +540,12 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     Spacer(Modifier.width(6.dp))
                     ResBadge()
                 }
+                PvBtn("全屏") { popup = Popup.NONE; osdVisible = false; immersive = true }
             }
         }
 
-        // ===== 弹窗（选集 / 清晰度 / 倍速），50% 透明底 =====
-        when (popup) {
+        // ===== 弹窗（选集 / 清晰度 / 倍速）：贴着底部控制栏上方，50% 透明底 =====
+        if (!immersive) when (popup) {
             Popup.EP -> {
                 PanelBox(
                     title = "选集",
@@ -460,30 +558,40 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         ) {
                             seasons.forEachIndexed { idx, sn ->
                                 PvBtn(
-                                    "第 ${sn.index} 季" + if (sn.episodeCount > 0) " · ${sn.episodeCount} 集" else "",
+                                    seasonLabel(sn),
                                     selected = idx == seasonIdx, height = 34.dp, fontSize = 13.sp, shape = RoundedCornerShape(50)
                                 ) {
                                     if (idx != seasonIdx) {
                                         seasonIdx = idx
                                         seasonSeriesId = sn.seriesId
+                                        epsLoading = true
                                         scope.launch {
                                             episodes = runCatching { Repo.listEpisodes(sn.seriesId) }.getOrDefault(emptyList())
+                                            epsLoading = false
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        episodes.chunked(8).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 7.dp)) {
-                                row.forEach { e ->
-                                    PvBtn(
-                                        "${e.number}", selected = e.id == epId,
-                                        width = 54.dp, height = 38.dp, fontSize = 14.sp, shape = RoundedCornerShape(9.dp)
-                                    ) {
-                                        popup = Popup.NONE
-                                        scope.launch { load(e) }
+                    when {
+                        epsLoading -> Text("正在加载…", fontSize = 15.sp, color = Color(0xFFCCCCCC), modifier = Modifier.padding(vertical = 18.dp))
+                        episodes.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("敬请期待！", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
+                            Spacer(Modifier.height(4.dp))
+                            Text("这一季还没有更新剧集", fontSize = 12.sp, color = Color(0xFFAAAAAA))
+                        }
+                        else -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                            episodes.chunked(12).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 7.dp)) {
+                                    row.forEach { e ->
+                                        PvBtn(
+                                            "${e.number}", selected = e.id == epId,
+                                            width = 60.dp, height = 40.dp, fontSize = 14.sp, shape = RoundedCornerShape(9.dp)
+                                        ) {
+                                            popup = Popup.NONE
+                                            scope.launch { load(e) }
+                                        }
                                     }
                                 }
                             }
@@ -540,8 +648,8 @@ private fun trimSpeed(v: Float): String = if (v == v.toInt().toFloat()) "${v.toI
 @Composable
 private fun BoxScope.PanelBox(title: String, subtitle: String, content: @Composable () -> Unit) {
     Column(
-        Modifier.align(Alignment.CenterEnd).padding(end = 96.dp, top = 84.dp, bottom = 96.dp)
-            .width(520.dp).clip(RoundedCornerShape(18.dp)).background(PANEL_BG).padding(16.dp)
+        Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 100.dp)
+            .fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PANEL_BG).padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
@@ -604,36 +712,48 @@ private fun fmt(ms: Long): String {
 private suspend fun downloadTo(url: String, dst: File, onProgress: (Int) -> Unit) =
     withContext(Dispatchers.IO) {
         val tmp = File(dst.parentFile, dst.name + ".part")
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 9) hongguo-tv")
-        }
-        try {
-            conn.connect()
-            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong
-            conn.inputStream.use { input ->
-                tmp.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    var lastPct = -1
-                    while (true) {
-                        val r = input.read(buf)
-                        if (r < 0) break
-                        out.write(buf, 0, r)
-                        done += r
-                        if (total > 0) {
-                            val pct = (done * 100 / total).toInt()
-                            if (pct != lastPct && pct % 4 == 0) { lastPct = pct; onProgress(pct) }
+        for (pass in 0..1) {
+            var existing = if (tmp.exists()) tmp.length() else 0L
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 9) hongguo-tv")
+                if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
+            }
+            try {
+                conn.connect()
+                val code = conn.responseCode
+                when {
+                    code == 206 && existing > 0 -> { /* 续传：追加到 .part */ }
+                    code == 200 -> { if (existing > 0) { tmp.delete(); existing = 0L } }
+                    code == 416 -> { tmp.delete(); continue }   // Range 不合法：删掉 .part 重来一次
+                    else -> error("HTTP $code")
+                }
+                val total = if (code == 206) existing + conn.contentLengthLong else conn.contentLengthLong
+                conn.inputStream.use { input ->
+                    java.io.FileOutputStream(tmp, existing > 0).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var done = existing
+                        var lastPct = -1
+                        while (true) {
+                            val r = input.read(buf)
+                            if (r < 0) break
+                            out.write(buf, 0, r)
+                            done += r
+                            if (total > 0) {
+                                val pct = (done * 100 / total).toInt()
+                                if (pct != lastPct && pct % 4 == 0) { lastPct = pct; onProgress(pct) }
+                            }
                         }
                     }
                 }
+                if (dst.exists()) dst.delete()
+                if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
+                return@withContext
+            } finally {
+                conn.disconnect()
             }
-            if (dst.exists()) dst.delete()
-            if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
-        } finally {
-            conn.disconnect()
         }
+        error("下载失败")
     }

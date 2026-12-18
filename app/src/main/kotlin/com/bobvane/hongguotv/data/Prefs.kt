@@ -62,6 +62,16 @@ object Prefs {
     fun clearHistory() { sp.edit().remove("history").apply() }
 
     /** 断点续播：按分集 id 记播放位置（毫秒）。 */
+    /** 起播缓冲秒数：15 / 30 / 60（开始播放前至少缓冲这么多数据）。 */
+    var bufferSec: Int
+        get() = sp.getInt("buffer_sec", 15)
+        set(v) { sp.edit().putInt("buffer_sec", v).apply() }
+
+    /** 播放控制栏自动隐藏秒数：5 / 10 / 0=不隐藏。 */
+    var osdHideSec: Int
+        get() = sp.getInt("osd_hide_sec", 5)
+        set(v) { sp.edit().putInt("osd_hide_sec", v).apply() }
+
     fun pos(epId: String): Long = sp.getLong("pos_$epId", 0L)
     fun savePos(epId: String, ms: Long) {
         if (epId.isNotEmpty() && ms > 1500) sp.edit().putLong("pos_$epId", ms).apply()

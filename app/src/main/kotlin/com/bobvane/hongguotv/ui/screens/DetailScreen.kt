@@ -56,6 +56,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
     var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
     var lastEp by remember(r.seriesId) { mutableStateOf(Prefs.history().firstOrNull { it.seriesId == r.seriesId }) }
     var seasons by remember(r.seriesId) { mutableStateOf<List<Season>>(emptyList()) }
+    var epsLoading by remember(r.seriesId) { mutableStateOf(false) }
     var seasonIdx by remember(r.seriesId) { mutableIntStateOf(0) }
     var epsSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
 
@@ -76,9 +77,11 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
 
     LaunchedEffect(epsSeriesId, retry) {
         episodes = null
+        epsLoading = true
         runCatching { Repo.listEpisodes(epsSeriesId) }
             .onSuccess { episodes = it }
             .onFailure { if (err == null) err = it.message ?: it.toString() }
+        epsLoading = false
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -164,7 +167,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                             ) {
                                 seasons.forEachIndexed { idx, sn ->
                                     TvChip(
-                                        "第 ${sn.index} 季" + if (sn.episodeCount > 0) " · ${sn.episodeCount} 集" else "",
+                                        seasonLabel(sn),
                                         selected = idx == seasonIdx, height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp
                                     ) {
                                         if (idx != seasonIdx) {
@@ -181,10 +184,18 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                 Spacer(Modifier.height(8.dp))
 
                 val eps = episodes
-                if (eps == null) {
+                if (epsLoading || eps == null) {
                     StateBox("正在加载分集…")
                 } else if (eps.isEmpty()) {
-                    StateBox("暂无分集")
+                    // 这一季还没有剧集（未更新/停更）：直接给提示，不转圈
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("敬请期待！", fontSize = 22.sp, fontWeight = FontWeight.Black, color = c.text2)
+                        Spacer(Modifier.height(6.dp))
+                        Text("这一季还没有更新剧集", fontSize = 13.sp, color = c.text3)
+                    }
                 } else {
                     Column(Modifier.padding(horizontal = 43.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         eps.chunked(12).forEach { row ->
@@ -216,6 +227,17 @@ private fun Chip(text: String, inverse: Boolean = false) {
         contentAlignment = Alignment.Center
     ) {
         Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (inverse) c.inverseFg else c.chipFg)
+    }
+}
+
+/** 季标签：第 N 季 · X 集 / 已完结 / （未更新） */
+internal fun seasonLabel(sn: Season): String {
+    val ended = sn.status.value == 1
+    return "第 ${sn.index} 季" + when {
+        sn.episodeCount > 0 && ended -> " · ${sn.episodeCount} 集 · 已完结"
+        sn.episodeCount > 0 -> " · ${sn.episodeCount} 集"
+        ended -> " · 已完结"
+        else -> "（未更新）"
     }
 }
 

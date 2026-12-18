@@ -16,6 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +58,27 @@ fun SettingsScreen(st: AppState) {
                     }
                 }
             }
-            SettingRow("清晰度上限", "首版默认最高 1080p（后续可在播放页切换）") {
+            SettingRow("起播缓冲", "开始播放前先缓冲的时长（本地缓存播放时基本秒开）") {
+                var sec by remember { mutableStateOf(Prefs.bufferSec) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15 to "15 秒", 30 to "30 秒", 60 to "60 秒").forEach { (v, label) ->
+                        TvChip(label, selected = sec == v, height = 38.dp, fontSize = 14.sp, horizontalPadding = 14.dp) {
+                            sec = v; Prefs.bufferSec = v
+                        }
+                    }
+                }
+            }
+            SettingRow("控制栏自动隐藏", "播放时不操作，控制栏（进度条/按钮）自动消失") {
+                var sec by remember { mutableStateOf(Prefs.osdHideSec) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5 to "5 秒", 10 to "10 秒", 0 to "不隐藏").forEach { (v, label) ->
+                        TvChip(label, selected = sec == v, height = 38.dp, fontSize = 14.sp, horizontalPadding = 14.dp) {
+                            sec = v; Prefs.osdHideSec = v
+                        }
+                    }
+                }
+            }
+            SettingRow("清晰度上限", "首版默认最高 1080p（可在播放页切换）") {
                 Text("1080p", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
             }
             SettingRow("自动连播 / 断点续播", "播完自动下一集；重开 App 从上次位置继续") {

@@ -52,6 +52,8 @@ fun App() {
     TvTheme(st.theme) {
         val c = LocalTvColors.current
         Box(Modifier.fillMaxSize().background(c.bg)) {
+            // 先注册全局返回；各页面内部的 BackHandler（如播放页弹窗/错误框）注册更晚，优先响应
+            BackHandler(enabled = st.canGoBack || st.route != Route.Home) { st.back() }
             when (val r = st.route) {
                 Route.Home -> HomeScreen(st)
                 Route.Find -> FindScreen(st)
@@ -75,7 +77,6 @@ fun App() {
                     Text(msg, color = c.inverseFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            BackHandler(enabled = st.canGoBack || st.route != Route.Home) { st.back() }
         }
     }
 }
