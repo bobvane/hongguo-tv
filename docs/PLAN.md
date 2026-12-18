@@ -50,7 +50,7 @@ poc/probe/                   签名链路探针（已跑通）
 | 阶段 | 内容 | 交付/验证 | 状态 |
 |---|---|---|---|
 | S0 | 逆向/可行性、签名 PoC、设计稿 | `FEASIBILITY.md`、`SIGNING.md`、`mockup.html` | ✅ 已完成 |
-| **S1** | **工程骨架 + 协议接入 + CI 出包**：fork/patch openhongguo、CI 构建 AAR；Android 工程（Compose 主题 白/灰、D-pad 焦点、路由、基础框架）；`ProtocolService` 调通 首页/搜索/排行（真实数据）；**GH Actions 出第一个可安装 APK** | 真机可装、首页显示真实红果内容（或至少搜索/榜单） | ⏳ 进行中 |
+| **S1** | **工程骨架 + 协议接入 + CI 出包**：fork/patch openhongguo（`bobvane/openhongguo` 分支 `hongguo-tv-p30`，补丁 AAR 已入库 `app/libs/openhongguo-core.aar`）；Compose 主题 白/灰、D-pad 焦点、路由；首页/找剧/排行/新剧/详情/我的/设置 全部接真实数据；`release.yml`（tag→APK+Release）与 `probe.yml` | 模拟器（Android 9 x86_64）实测：首页真实封面/标题、详情 369 集、播放页自检 `resolvePlayback` 返回 5 档 360p–1080p bytevc1 + `cenc-aes-ctr` + contentKey；Release `v0.1.0` APK（arm64-v8a + armeabi-v7a）；截图 `analysis/s1-emulator-*.png` | ✅ 完成（真机待所有者装） |
 | S2 | 详情 + 播放：`ResolvePlayback` → CENC 解密 PoC（ffmpeg 本地验证）→ Media3 播放 1080p HEVC；选集、清晰度、倍速、自动连播、断点续播；本机历史 | 真机可完整看一集并连播下一集 | 待做 |
 | S3 | 找剧（筛选）/ 排行 / 新剧 / 我的（收藏·历史·点赞·预约）/ 设置；预留位占位 toast；缓存 | 对齐 `design/mockup.html` 全页面 | 待做 |
 | S4 | 真机验收、修 bug、v1.0.0 tag → Release；应用内检查更新；探针 workflow + 远端配置 | 所有者在 Z1000 Pro 实测通过 | 待做 |
@@ -92,13 +92,15 @@ poc/probe/                   签名链路探针（已跑通）
 
 ## 9. S1 立即执行清单（本文件批准即开工）
 
-- [ ] 建 GitHub 仓库 `bobvane/hongguo-tv`（public）+ 推送现有文档
-- [ ] fork `beilunyang/openhongguo` → `bobvane/openhongguo`，在 `patches/` 留 PR#30 补丁
-- [ ] 新建 Android 工程（Gradle 8 / AGP 8 / Kotlin 2.x / Compose），白/灰主题 token、D-pad 焦点框架、路由
-- [ ] CI：构建 openhongguo AAR（或入库 AAR）+ `assembleDebug` + 上传 artifact；先拿到一个能装的 APK
-- [ ] 界面壳：首页（Hero/继续观看/热播精选）、顶栏、预留位 toast
-- [ ] 接协议：调 `search` / `listEpisodes` 真实数据渲染
-- [ ] 给所有者：第一版 APK + 安装说明（U 盘/ADB）
+- [x] 建 GitHub 仓库 `bobvane/hongguo-tv`（public）+ 推送现有文档
+- [x] fork `beilunyang/openhongguo` → `bobvane/openhongguo` 分支 `hongguo-tv-p30`（合入 PR#30）
+- [x] 新建 Android 工程（Gradle 8.9 / AGP 8.7.3 / Kotlin 2.0.21 / Compose），白/灰主题 token、D-pad 焦点、路由
+- [x] 补丁 AAR 入库（`app/libs/openhongguo-core.aar`，arm64-v8a + armeabi-v7a + x86_64）+ `scripts/build-aar.sh` 重建方法
+- [x] CI：`.github/workflows/release.yml`（tag→assembleRelease→Release 资产）+ `probe.yml`（每日探针）
+- [x] 界面：首页（Hero + 热播精选 + 为你推荐）、找剧（热搜+搜索+结果网格）、排行、新剧、详情（选集/收藏/预约/下载预留）、我的（本机收藏/历史）、设置（白/灰主题）
+- [x] 接协议：discover / search / hotSearch / shortRank / newReleases / getSeries / listEpisodes / resolvePlayback（真实数据）
+- [x] 本地模拟器（Android 9 API 28 x86_64）实测通过；截图在 `analysis/s1-emulator-*.png`
+- [ ] 所有者真机（Z1000 Pro）安装验证 v0.1.0（U 盘 / ADB）
 
 ## 10. 流程约定（沿用）
 

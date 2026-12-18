@@ -15,7 +15,11 @@ android {
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += if (project.hasProperty("allAbis")) {
+                listOf("armeabi-v7a", "arm64-v8a", "x86_64")   // 模拟器自测用：-PallAbis
+            } else {
+                listOf("armeabi-v7a", "arm64-v8a")
+            }
         }
     }
 

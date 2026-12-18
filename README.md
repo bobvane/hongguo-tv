@@ -12,6 +12,12 @@
 - [`docs/UI-NOTES.md`](docs/UI-NOTES.md) — **界面参考与主题方向**：CupO-X / PandaTv 交互拆解、竖屏短剧适配、**黑白两套主题 token**、页面地图与遥控键位。
 - [`docs/PLAN.md`](docs/PLAN.md) — **开发计划（v1.0，唯一基准文档）**：范围与验收、技术方案、阶段 S1–S4、CI/发布、真机验证、接口变化应对。
 
+## 开发（Android）
+
+- 构建（本地）：`./gradlew :app:assembleDebug`（需 JDK 17 + Android SDK 35；模拟器自测加 `-PallAbis`）
+- 协议 AAR：`app/libs/openhongguo-core.aar`（openhongguo v0.4.1 + PR#30 补丁，见 `scripts/build-aar.sh`、`docs/SIGNING.md`）
+- 发布：打 tag `v*` → GitHub Actions 构建 `hongguo-tv-vX.Y.Z.apk` 并建 Release；`probe.yml` 每日探针
+
 ## 证据（`analysis/`）
 
 - `analysis/apk/` — 官方 APK 7.4.9.32 解码后的 AndroidManifest、apktool.yml
@@ -20,4 +26,4 @@
 
 ## 状态
 
-阶段 0 完成（逆向/可行性、签名 PoC、界面设计稿获批）。**开发阶段 S1 进行中**：工程骨架 + 协议接入 + GitHub Actions 出包。
+阶段 0 完成（逆向/可行性、签名 PoC、界面设计稿获批）；**S1 完成**（工程骨架 + 协议接入 + CI 出包，Release `v0.1.0`；模拟器实测见 `analysis/s1-emulator-*.png`）；下一步 S2：详情/播放（ExoPlayer + CENC 解密）。
