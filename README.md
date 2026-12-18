@@ -26,4 +26,4 @@
 
 ## 状态
 
-阶段 0 完成（逆向/可行性、签名 PoC、界面设计稿获批）；**S1 完成**（工程骨架 + 协议接入 + CI 出包，Release `v0.1.0`；模拟器实测见 `analysis/s1-emulator-*.png`）；下一步 S2：详情/播放（ExoPlayer + CENC 解密）。
+阶段 0 完成（逆向/可行性、签名 PoC、界面设计稿获批）；**S2 完成**（CENC 解密 + ExoPlayer 播放页、多行网格布局，Release `v0.2.0`；模拟器实测见 `analysis/s2-emulator-*.png`）；下一步 S3：真机验证 + 播放体验打磨（进度条拖动、OSD 自动隐藏、预加载下一集）。
