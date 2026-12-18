@@ -46,6 +46,8 @@
 - **目标设备**：芝杜 Zidoo Z1000 Pro（RTD1619DR；固件 v6.4.42 实测：Android 9 / API 28 / **仅 32 位 armeabi-v7a** / 无 Leanback / 240dpi / HEVC 硬解齐全 / WebView 66 / userdebug 可开 ADB）
 - **账号**：先不做登录；匿名设备看剧，收藏/历史只存本机；登录（扫码）以后再加
 - **阶段 0 调研报告**：`docs/FEASIBILITY.md`（官方 APK 逆向 + 固件逆向 + 可行性 + CI 构建 + 接口变化应对）
+- **界面参考**：`docs/UI-NOTES.md`（参考 CupO-X / PandaTv 的 TV 交互；配色要**黑、白两套主题**，不要纯暗黑）；截图在 `analysis/ui-refs/`
+- **现状观察（2026-12-18）**：GitHub 上多个红果 TV 客户端已停更、打开显示「源不可读取」；所有者确认目前还可用的只有 `yangbin1322/hongguo-player` 桌面版（2026-12-17 仍在更新）。→ **维护/跟进是本项目第一风险**：自己掌握签名与协议（openhongguo fork + 补丁）、备用签名服务（unidbg 官方 so，可热切）、远端配置、定时探针；不要把命脉绑在任何单一停更项目上。
 
 ## 6. 待定事项 / 进展
 
