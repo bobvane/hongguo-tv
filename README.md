@@ -8,6 +8,7 @@
 
 - [`docs/PREMISE.md`](docs/PREMISE.md) — 项目前提：定位、边界、流程、已确认事实与待定事项。
 - [`docs/FEASIBILITY.md`](docs/FEASIBILITY.md) — **阶段 0 调研报告**：官方 APK 逆向、Z1000 Pro 固件逆向、可行性结论、GitHub Actions 构建方案、红果接口变化的长期应对。
+- [`docs/SIGNING.md`](docs/SIGNING.md) — **签名方案与 PoC**：开源 openhongguo（纯 Go 签名）+ PR #30 补丁；NAS 实测匿名注册/搜索/分集/播放/内容密钥/取流全通；备用 unidbg 签名服务；双 ABI 结论。
 - `docs/PLAN.md` — 开发计划（待所有者拍板路线后编写，批准后为唯一基准文档）。
 
 ## 证据（`analysis/`）
@@ -18,4 +19,4 @@
 
 ## 状态
 
-阶段 0（逆向与可行性评估）完成，待所有者确认签名路线后进入阶段 1（协议 PoC）。
+阶段 0（逆向与可行性评估）完成；签名方案已确定并 PoC 验证通过（见 `docs/SIGNING.md`）。下一步：扫码登录 + CENC 解密 PoC，然后写 `docs/PLAN.md`。

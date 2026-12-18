@@ -1,0 +1,123 @@
+diff --git a/internal/protocol/sign/gorgon.go b/internal/protocol/sign/gorgon.go
+index 9364ed83..c430326b 100644
+--- a/internal/protocol/sign/gorgon.go
++++ b/internal/protocol/sign/gorgon.go
+@@ -32,7 +32,7 @@ func xGorgon(query string, body []byte, hasBody bool, khronos, random uint32) st
+ 
+ // xGorgonFlags builds x-gorgon. flags is x-medusa's message field 10: its
+ // first two bytes key the cipher and are sent as bytes 4 and 5 (08 00 under
+-// the emulator, 04 05 on a device; v04.06.04 used 40 01).
++// the emulator, 00 00 on a clean device; v04.06.04 used 40 01).
+ func xGorgonFlags(query string, body []byte, hasBody bool, khronos, random uint32, flags []byte) string {
+ 	queryMD5 := md5Raw([]byte(query))
+ 	bodyMD5 := [16]byte{}
+diff --git a/internal/protocol/sign/medusa_device.go b/internal/protocol/sign/medusa_device.go
+index f492052f..61a645c3 100644
+--- a/internal/protocol/sign/medusa_device.go
++++ b/internal/protocol/sign/medusa_device.go
+@@ -40,9 +40,11 @@ const (
+ 
+ var (
+ 	medusaEmulatorFlags = []byte{0x08, 0, 0, 0, 0, 0, 0, 0}
+-	// medusaDeviceFlags is message field 10 on a real device. Its first two
+-	// bytes are also bytes 4 and 5 of x-gorgon.
+-	medusaDeviceFlags = []byte{0x04, 0x05, 0, 0, 0, 0, 0, 0}
++	// medusaDeviceFlags is message field 10 on a clean real device. Its first
++	// two bytes are also bytes 4 and 5 of x-gorgon. Non-zero risk bits (such
++	// as 0x04 0x05 from an instrumented capture device) cause detail/batch and
++	// playback endpoints to answer with an empty 200 body since Dec 2026.
++	medusaDeviceFlags = []byte{0, 0, 0, 0, 0, 0, 0, 0}
+ )
+ 
+ // flags is message field 10.
+diff --git a/internal/protocol/sign/medusa_device_test.go b/internal/protocol/sign/medusa_device_test.go
+index f1b1f679..7eb09487 100644
+--- a/internal/protocol/sign/medusa_device_test.go
++++ b/internal/protocol/sign/medusa_device_test.go
+@@ -72,7 +72,7 @@ func TestGorgonFlags(t *testing.T) {
+ 		t.Fatalf("emulator flags changed x-gorgon: %s != %s", got, emulator)
+ 	}
+ 	device, _ := hex.DecodeString(xGorgonFlags("a=1", nil, false, 1763460000, 0x1234, medusaDeviceFlags))
+-	if device[4] != 0x04 || device[5] != 0x05 {
++	if device[4] != 0x00 || device[5] != 0x00 {
+ 		t.Fatalf("flag bytes = %x", device[4:6])
+ 	}
+ 	if hex.EncodeToString(device[6:]) == emulator[12:] {
+@@ -83,7 +83,7 @@ func TestGorgonFlags(t *testing.T) {
+ func TestSignedRequestsUseTheDeviceLayout(t *testing.T) {
+ 	pairs := [][2]string{{"device_type", "23127PN0CC"}, {"device_brand", "Xiaomi"}, {"os_version", "14"}, {"version_name", "7.4.3.32"}, {"device_id", "1234567890123456"}}
+ 	_, headers := SignGET(pairs, 1763460000138, "1234567890123456", "7.4.3.32", nil)
+-	if g := headers["x-gorgon"]; g[8:12] != "0405" {
++	if g := headers["x-gorgon"]; g[8:12] != "0000" {
+ 		t.Fatalf("x-gorgon = %s", g)
+ 	}
+ }
+diff --git a/internal/protocol/sign/playback.go b/internal/protocol/sign/playback.go
+index 6a75d6b4..b2466a87 100644
+--- a/internal/protocol/sign/playback.go
++++ b/internal/protocol/sign/playback.go
+@@ -49,10 +49,9 @@ var (
+ )
+ 
+ // SignPlaybackPOST signs the video_model request. It is SignPOST plus real
+-// x-argus and x-ladon headers, and it drops x-medusa: when the account-style
+-// Medusa header rides along with a valid 551 envelope the live service answers
+-// playback with an empty 200 body, while removing it returns the full model
+-// (observed 2026-11-10). Account and non-playback requests keep their Medusa.
++// x-argus and x-ladon headers while retaining x-medusa: since 2026-11-23 the
++// service requires x-medusa on playback requests (dropping it returns an empty
++// 200 body) and accepts it alongside a 551 envelope when device flags are clean.
+ func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, body []byte, entropy *Entropy) (string, map[string]string) {
+ 	query, headers := signRequest(path, pairs, nowMillis, deviceID, versionName, body, entropy)
+ 	// signRequest may bump khronos by a few milliseconds to pick an F13 branch,
+@@ -66,7 +65,6 @@ func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID,
+ 	aid := playbackAID(query)
+ 	headers["x-argus"] = argusHeader(query, bodyMD5, ts, randUint32(), aid, queryValue(query, "device_id"), queryValue(query, "iid"))
+ 	headers["x-ladon"] = ladonHeader(ts, randUint32(), aid)
+-	delete(headers, "x-medusa")
+ 	return query, headers
+ }
+ 
+@@ -85,8 +83,12 @@ func argusHeader(query string, bodyMD5 [16]byte, ts, nonce uint32, aid, deviceID
+ 	counters := concat(
+ 		pbVarint(1, 1), pbVarint(2, 1), pbVarint(3, 1), pbVarint(7, 0xc792eccc),
+ 	)
++	deviceModel := queryValue(query, "device_type")
++	if deviceModel == "" {
++		deviceModel = "NX551J"
++	}
+ 	device := concat(
+-		pbString(1, "NX551J"), pbVarint(2, 8196), pbVarint(4, 0x80e0d800),
++		pbString(1, deviceModel), pbVarint(2, 8196), pbVarint(4, 0x80e0d800),
+ 	)
+ 	bean := concat(
+ 		pbVarint(1, 1077940818),
+diff --git a/internal/protocol/sign/playback_test.go b/internal/protocol/sign/playback_test.go
+index fc840fc6..27175c82 100644
+--- a/internal/protocol/sign/playback_test.go
++++ b/internal/protocol/sign/playback_test.go
+@@ -128,8 +128,8 @@ func TestSignPlaybackPOSTShape(t *testing.T) {
+ 	body := []byte(`{"req_type":1}`)
+ 	_, headers := SignPlaybackPOST("/novel/player/video_model/v1/", pairs, 1_700_000_000_123, "7000000000000000001", "7.3.9.32", body, ent)
+ 
+-	if _, ok := headers["x-medusa"]; ok {
+-		t.Fatal("playback request must not carry x-medusa")
++	if headers["x-medusa"] == "" {
++		t.Fatal("playback request must carry x-medusa")
+ 	}
+ 	for _, h := range []string{"x-argus", "x-ladon", "x-gorgon", "x-helios", "x-khronos"} {
+ 		if headers[h] == "" {
+@@ -145,3 +145,13 @@ func TestSignPlaybackPOSTShape(t *testing.T) {
+ 		t.Fatal("POST must keep x-ss-stub")
+ 	}
+ }
++
++func TestArgusBindsDeviceTypeWhenPresent(t *testing.T) {
++	const baseQuery = "aid=8662&device_id=7000000000000000001&iid=7000000000000000002&version_name=7.4.3.32&ts=1700000000"
++	body := []byte(`{"video_id":"7543196048185887806"}`)
++	fallback := testArgus(baseQuery, body, 1_700_000_000, 7)
++	explicit := testArgus(baseQuery+"&device_type=23127PN0CC", body, 1_700_000_000, 7)
++	if explicit == fallback {
++		t.Fatal("argus ignored query device_type")
++	}
++}

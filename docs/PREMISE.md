@@ -47,8 +47,11 @@
 - **账号**：先不做登录；匿名设备看剧，收藏/历史只存本机；登录（扫码）以后再加
 - **阶段 0 调研报告**：`docs/FEASIBILITY.md`（官方 APK 逆向 + 固件逆向 + 可行性 + CI 构建 + 接口变化应对）
 
-## 6. 待定事项
+## 6. 待定事项 / 进展
 
-- [ ] 签名路线：甲 复用官方 `libmetasec_ml.so` / 乙 局域网 sidecar 协议层 / 丙 自研签名（建议先 PoC 验证甲）
+- [x] **签名路线（2026-12-18 定）**：用开源 `beilunyang/openhongguo`（纯 Go 签名，Apache-2.0）+ PR #30 补丁；NAS 实测跑通 匿名注册→搜索→分集→播放模型→内容密钥→取流；备用 `openhongguo-signer`（unidbg 跑官方 so，Docker）。详见 `docs/SIGNING.md`
+- [x] **ABI**：要求 armeabi-v7a + arm64-v8a 同时支持；openhongguo Android AAR 两个 ABI 都有（纯 Go 签名，与官方 32 位 so 无关）
+- [ ] 阶段 2：扫码登录（Passport QR）+ 播放解密（CENC AES-CTR）PoC —— 匿名播放在 2026-12 可用但官方反复收紧，稳定使用预计需要登录
 - [ ] 真机通道：Z1000 Pro 是否可开 USB 调试（供 `adb connect` 验证）
-- [ ] 路线确认后写 `docs/PLAN.md` 并开始阶段 1
+- [ ] 界面参考（所有者后续提供）→ 写 `docs/PLAN.md` 并开始开发
+- [ ] 参考的现成开源 TV 客户端（供 UI/交互参考）：N3urda/hongguoTV（Kotlin，GPL-3.0）、aston314/hongguo-tv（Go 核 + 多 ABI Actions）、tsukiyo-zero/hongguoTV（Kotlin 可登录）
