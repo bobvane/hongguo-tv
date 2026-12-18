@@ -92,10 +92,13 @@ import java.net.URL
 
 private val SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private val FOCUS_YELLOW = Color(0xFFFFD60A)
-private val PANEL_BG = Color(0x80111318)   // 50% 透明
+private val PANEL_BG = Color(0x40111318)   // 75% 透明（更透）
 
 /** 弹窗类型：null / "ep" 选集 / "quality" 清晰度 / "speed" 倍速 */
 private enum class Popup { NONE, EP, QUALITY, SPEED }
+
+/** 已预缓存好的下一集：文件 + 码流列表 + 清晰度下标（切集时免解析、免缓冲，直接本地播放）。 */
+private data class Prefetched(val ep: Episode, val file: File, val streams: List<Stream>, val qi: Int)
 
 /**
  * S2+ 播放页：resolvePlayback → 下载 MP4 → CencDecryptor 解密到本地缓存 → ExoPlayer 播放。
@@ -137,6 +140,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var loadToken by remember { mutableIntStateOf(0) }
     var prefetchJob by remember { mutableStateOf<Job?>(null) }
     var prefetchEpId by remember { mutableStateOf<String?>(null) }
+    var prefetched by remember { mutableStateOf<Prefetched?>(null) }
     var epsLoading by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     var playerRetry by remember { mutableIntStateOf(0) }
@@ -164,9 +168,59 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         onDispose { w?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
+    // 当前集就绪后，后台把下一集（同清晰度）下载+解密到缓存；切集时直接本地播放
+    fun prefetchNext(curId: String) {
+        val idx = episodes.indexOfFirst { it.id == curId }
+        val nxt = episodes.getOrNull(idx + 1) ?: return
+        if (prefetched?.ep?.id == nxt.id && prefetched?.file?.exists() == true) return
+        if (prefetchEpId == nxt.id && prefetchJob?.isActive == true) return
+        val qi = qualityIdx
+        prefetchEpId = nxt.id
+        prefetchJob = scope.launch {
+            runCatching {
+                val res = Repo.resolvePlayback(nxt.id)
+                val pb = res.playback
+                if (!pb.protected) return@runCatching
+                val key = res.contentKey?.key ?: return@runCatching
+                val list = pb.streams.sortedByDescending { it.height }
+                val qi2 = qi.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                val chosen = list.getOrNull(qi2) ?: return@runCatching
+                val out = File(cacheDir, "${nxt.id}_${chosen.definition}.mp4")
+                if (!out.exists() || out.length() < 10_000) {
+                    val enc = File(cacheDir, "${nxt.id}_${chosen.definition}.enc")
+                    downloadTo(chosen.url, enc) { }
+                    CencDecryptor.decrypt(enc, out, key)
+                    enc.delete()
+                }
+                if (out.exists() && out.length() > 10_000) prefetched = Prefetched(nxt, out, list, qi2)
+            }
+            prefetchEpId = null
+        }
+    }
+
     suspend fun load(target: Episode, preferIdx: Int? = null, attempt: Int = 0) {
         val token = ++loadToken
         err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false
+        // 下一集已预缓存好：跳过网络解析与起播缓冲，直接本地播放（切集无停顿）
+        val pf = prefetched
+        if (preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() && pf.file.length() > 10_000) {
+            epId = target.id; epNumber = target.number; curEp = target.id
+            Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
+            streams = pf.streams
+            qualityIdx = pf.qi
+            prefetched = null
+            prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
+            status = ""
+            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(pf.file)))
+            val resume0 = Prefs.pos(target.id)
+            if (resume0 in 1_000..3_600_000) player.seekTo(resume0)
+            player.setPlaybackSpeed(SPEEDS[speedIdx])
+            player.prepare()
+            started = true
+            player.playWhenReady = true
+            prefetchNext(target.id)
+            return
+        }
         val pj = prefetchJob
         if (prefetchEpId == target.id && pj != null && pj.isActive) {
             // 正好在预缓存这一集：等它下完/解完，直接本地播放（无下载进度条）
@@ -217,21 +271,24 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             player.setPlaybackSpeed(SPEEDS[speedIdx])
             player.playWhenReady = false
             player.prepare()
-            // 起播缓冲：缓冲够 bufferSec 秒（或整集已缓冲完）再开始播放
-            val needMs = bufferSec * 1000L
-            val t0 = System.currentTimeMillis()
-            while (System.currentTimeMillis() - t0 < 20_000) {
+            // 起播缓冲：只对网络流（非本地文件）等缓冲够 bufferSec 秒；本地完整文件直接播
+            if (uri.scheme != "file") {
+                val needMs = bufferSec * 1000L
+                val t0 = System.currentTimeMillis()
+                while (System.currentTimeMillis() - t0 < 20_000) {
+                    if (token != loadToken) return
+                    val dur = player.duration
+                    val buffered = player.bufferedPosition
+                    if (player.playbackState == Player.STATE_READY && (dur in 1..needMs || buffered >= needMs)) break
+                    if (player.playbackState == Player.STATE_ENDED) break
+                    status = "缓冲中 ${(buffered / 1000).coerceAtLeast(0)}s / ${bufferSec}s…"
+                    delay(100)
+                }
                 if (token != loadToken) return
-                val dur = player.duration
-                val buffered = player.bufferedPosition
-                if (player.playbackState == Player.STATE_READY && (dur in 1..needMs || buffered >= needMs)) break
-                if (player.playbackState == Player.STATE_ENDED) break
-                status = "缓冲中 ${(buffered / 1000).coerceAtLeast(0)}s / ${bufferSec}s…"
-                delay(100)
             }
-            if (token != loadToken) return
             started = true
             player.playWhenReady = true
+            prefetchNext(target.id)
         } catch (t: Throwable) {
             if (token != loadToken) return
             if (attempt < 2) {
@@ -242,31 +299,6 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             } else {
                 err = t.message ?: t.toString()
             }
-        }
-    }
-
-    // 当前集就绪后，后台把下一集（同清晰度）下载+解密到缓存；切集时直接本地播放
-    fun prefetchNext(curId: String) {
-        val idx = episodes.indexOfFirst { it.id == curId }
-        val nxt = episodes.getOrNull(idx + 1) ?: return
-        val qi = qualityIdx
-        prefetchEpId = nxt.id
-        prefetchJob = scope.launch {
-            runCatching {
-                val res = Repo.resolvePlayback(nxt.id)
-                val pb = res.playback
-                if (!pb.protected) return@runCatching
-                val key = res.contentKey?.key ?: return@runCatching
-                val list = pb.streams.sortedByDescending { it.height }
-                val chosen = list.getOrNull(qi.coerceIn(0, (list.size - 1).coerceAtLeast(0))) ?: return@runCatching
-                val out = File(cacheDir, "${nxt.id}_${chosen.definition}.mp4")
-                if (out.exists() && out.length() > 10_000) return@runCatching
-                val enc = File(cacheDir, "${nxt.id}_${chosen.definition}.enc")
-                downloadTo(chosen.url, enc) { }
-                CencDecryptor.decrypt(enc, out, key)
-                enc.delete()
-            }
-            prefetchEpId = null
         }
     }
 
@@ -549,7 +581,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             Popup.EP -> {
                 PanelBox(
                     title = "选集",
-                    subtitle = "共 ${episodes.size} 集" + if (seasons.size > 1) " · 共 ${seasons.size} 季" else ""
+                    subtitle = "共 ${episodes.size} 集" + if (seasons.size > 1) " · 共 ${seasons.size} 季" else "",
+                    width = 650.dp
                 ) {
                     if (seasons.size > 1) {
                         Row(
@@ -559,7 +592,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             seasons.forEachIndexed { idx, sn ->
                                 PvBtn(
                                     seasonLabel(sn),
-                                    selected = idx == seasonIdx, height = 34.dp, fontSize = 13.sp, shape = RoundedCornerShape(50)
+                                    selected = idx == seasonIdx, height = 30.dp, fontSize = 11.sp, shape = RoundedCornerShape(50)
                                 ) {
                                     if (idx != seasonIdx) {
                                         seasonIdx = idx
@@ -575,19 +608,19 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         }
                     }
                     when {
-                        epsLoading -> Text("正在加载…", fontSize = 15.sp, color = Color(0xFFCCCCCC), modifier = Modifier.padding(vertical = 18.dp))
-                        episodes.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("敬请期待！", fontSize = 20.sp, fontWeight = FontWeight.Black, color = Color.White)
-                            Spacer(Modifier.height(4.dp))
-                            Text("这一季还没有更新剧集", fontSize = 12.sp, color = Color(0xFFAAAAAA))
+                        epsLoading -> Text("正在加载…", fontSize = 13.sp, color = Color(0xFFCCCCCC), modifier = Modifier.padding(vertical = 14.dp))
+                        episodes.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("敬请期待！", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.White)
+                            Spacer(Modifier.height(3.dp))
+                            Text("这一季还没有更新剧集", fontSize = 11.sp, color = Color(0xFFAAAAAA))
                         }
                         else -> Column(Modifier.verticalScroll(rememberScrollState())) {
                             episodes.chunked(12).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 7.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                                     row.forEach { e ->
                                         PvBtn(
                                             "${e.number}", selected = e.id == epId,
-                                            width = 60.dp, height = 40.dp, fontSize = 14.sp, shape = RoundedCornerShape(9.dp)
+                                            width = 46.dp, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 0.dp
                                         ) {
                                             popup = Popup.NONE
                                             scope.launch { load(e) }
@@ -600,13 +633,13 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 }
             }
             Popup.QUALITY -> {
-                PanelBox(title = "清晰度", subtitle = "当前 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}") {
+                PanelBox(title = "清晰度", subtitle = "当前 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}", width = 330.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         streams.forEachIndexed { i, s ->
                             val mb = if (s.size > 0) " · ${"%.1f".format(s.size / 1048576.0)} MB" else ""
                             PvBtn(
                                 "${s.definition}  ${s.width}×${s.height}$mb" + (if (s.codec.isNotBlank()) " · ${s.codec}" else ""),
-                                selected = i == qualityIdx, height = 40.dp, fontSize = 14.sp, shape = RoundedCornerShape(10.dp), fullWidth = true
+                                selected = i == qualityIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp
                             ) {
                                 popup = Popup.NONE
                                 if (i != qualityIdx) {
@@ -616,17 +649,17 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                 }
                             }
                         }
-                        if (streams.isEmpty()) Text("暂无清晰度信息", fontSize = 13.sp, color = Color(0xFFAAAAAA))
+                        if (streams.isEmpty()) Text("暂无清晰度信息", fontSize = 12.sp, color = Color(0xFFAAAAAA))
                     }
                 }
             }
             Popup.SPEED -> {
-                PanelBox(title = "播放速度", subtitle = "当前 ${trimSpeed(SPEEDS[speedIdx])}x") {
+                PanelBox(title = "播放速度", subtitle = "当前 ${trimSpeed(SPEEDS[speedIdx])}x", width = 210.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SPEEDS.forEachIndexed { i, sp ->
                             PvBtn(
                                 "${trimSpeed(sp)}x" + when (sp) { 1.0f -> "（正常）"; 2.0f -> "（快）"; 0.75f -> "（慢）"; else -> "" },
-                                selected = i == speedIdx, height = 40.dp, fontSize = 14.sp, shape = RoundedCornerShape(10.dp), fullWidth = true
+                                selected = i == speedIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp
                             ) {
                                 speedIdx = i
                                 player.setPlaybackSpeed(sp)
@@ -644,21 +677,22 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
 private fun trimSpeed(v: Float): String = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else v.toString()
 
-/** 半透明面板容器（50% 透明） */
+/** 半透明面板容器：贴底部控制栏上方、靠右、按内容宽度（75% 透明，字号比控制栏小两号） */
 @Composable
-private fun BoxScope.PanelBox(title: String, subtitle: String, content: @Composable () -> Unit) {
+private fun BoxScope.PanelBox(title: String, subtitle: String, width: Dp? = null, content: @Composable () -> Unit) {
     Column(
-        Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 100.dp)
-            .fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(PANEL_BG).padding(16.dp)
+        Modifier.align(Alignment.BottomEnd).padding(end = 34.dp, bottom = 100.dp)
+            .then(if (width != null) Modifier.width(width) else Modifier)
+            .clip(RoundedCornerShape(14.dp)).background(PANEL_BG).padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White)
             Spacer(Modifier.width(8.dp))
-            Text(subtitle, fontSize = 12.sp, color = Color(0xFFCCCCCC))
+            Text(subtitle, fontSize = 11.sp, color = Color(0xFFCCCCCC))
             Spacer(Modifier.weight(1f))
-            Text("返回键关闭", fontSize = 11.sp, color = Color(0xFFAAAAAA))
+            Text("返回键关闭", fontSize = 10.sp, color = Color(0xFFAAAAAA))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         content()
     }
 }
@@ -674,6 +708,7 @@ private fun PvBtn(
     fontSize: TextUnit = 14.sp,
     shape: Shape = RoundedCornerShape(50),
     fullWidth: Boolean = false,
+    padH: Dp = 14.dp,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -697,7 +732,7 @@ private fun PvBtn(
             .clip(shape)
             .background(bg)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = padH),
         contentAlignment = Alignment.Center
     ) {
         Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
