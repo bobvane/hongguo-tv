@@ -79,3 +79,25 @@ Base：`https://hongguoduanju.com`（红果官网，和公开 360p 预览同一�
   - 红果 web 扫码：`/passport/web/get_qrcode/`、`/passport/web/check_qrconnect/`（≈我们已实现的，现已确认不能用）
   - 手机号登录：`/passport/web/send_code/`、`/passport/web/sms_login/`（XOR-5 编码）
 - **下一步（明天做）**：走抖音 OAuth 扫码 —— 复用桌面客户端同样的 client_key 拿二维码 → 轮询 `check_qrcode` 拿 code → 找出「抖音 code 换红果账号会话」的那一步（桌面客户端扫码成功后的网络请求；候选：`api5-normal-lq.fqnovel.com/passport/...` 或 hongguoduanju.com 的 `/passport/web/auth/*`），拿到 sessionid 后只读验证收藏/历史接口。
+
+## 2026-12-19 23:xx 抖音扫码登录全流程打通（只读验证成功）
+
+反汇编桌面客户端（Go 1.25，符号表用 pclntab 手动解析恢复）得到完整流程，并实测成功：
+
+1. 取码：`GET https://open.douyin.com/oauth/get_qrcode/`
+   - 参数：`client_key=awq615vmv7onbdx9`（客户端硬编码，抖音开放平台"红果短剧"网页应用）、`response_type=code`、`scope=user_info`、`jump_type=native`、`need_logo=true`、`need_short_url=true`、`customize_params={"comment_id":"","source":"pc_auth","not_skip_confirm":"true","enter_from":""}`、`redirect_uri=https://hongguoduanju.com#next=%2F`、`next=https://hongguoduanju.com#next=%2F`、`state=<随机>`、`account_sdk_source=web`、`aid=513755`、`language=zh`、`passport_jssdk_version=3.4.10`、`passport_jssdk_type=normal`
+   - 返回 `token` + `qrcode`（base64 PNG）；开 `need_short_url` 时二维码内容是 `https://open.douyin.com/z/xxxx/` 短链
+   - **关键坑**：`redirect_uri` 必须是 `https://hongguoduanju.com#next=%2F`（客户端用 `https://hongguoduanju.com` + `#next=%2F` 拼的）；写成 `https://hongguoduanju.com/` 等，扫码后点同意授权时 `check_qrcode` 返回 `10006 非法重定向链接`
+2. 轮询：`GET https://open.douyin.com/oauth/check_qrcode/?client_key=…&token=…&scope=user_info&next=<同上>&state=…&redirect_uri=<同上>&response_type=code&jump_type=native&customize_params=…&timestamp=<ms>` → `data.status`: `new` → `scanned` → `confirmed`（同时返回 `data.code`，以及 `redirect_url=https://hongguoduanju.com?code=…&state=…#next=%2F`）
+3. 换红果登录态（桌面端 `hgapi.(*QRSession).dyBind`）：
+   - 先 `GET https://hongguoduanju.com/passport/web/get_qrcode/?aid=513755&passport_jssdk_version=3.4.10&passport_jssdk_type=normal&account_sdk_source=web&is_from_ttaccountsdk=1&language=zh&next=/` 拿 `passport_csrf_token` cookie
+   - `POST https://hongguoduanju.com/passport/web/auth/bind_with_mobile_login/?<同上公共参数>`，表单 body：`code=<抖音返回的 code>&platform=aweme&platform_app_id=23377&change_bind=0&need_mobile=0`，带 `X-Tt-Passport-Csrf-Token: <passport_csrf_token>`
+   - 返回用户信息（user_id 674432503516235、`user_name=乐哈哈`、抖音昵称/头像、`connects` 含 aweme_v2 23377/19069），并 Set-Cookie 下发 `sessionid`、`sessionid_ss`、`sid_tt`、`sid_guard`、`uid_tt`、`uid_tt_ss`、`passport_auth_status(_ss)`、`session_tlb_tag`、`n_mh` 等
+4. **App 接口认这套 cookie（只读实测）**：把上述 cookies 作为 `Cookie` 头（加 `Passport-Sdk-Version: 6031190`）+ 原有 X-Gorgon/X-Argus 等签名，发给 `https://api5-normal-lq.fqnovel.com`（或 sinfonlinea）：
+   - `GET /reading/user/info/v1/` → `code 0`，`user_name=乐哈哈`、`req_id=674432503516235`
+   - `GET /reading/bookapi/bookshelf/video/list/v1/?count=20&offset=0` → `code 0`，`video_shelf_info` 多部（云收藏可读）
+   - `GET /reading/user/subscribe/list/v1/` → `code 0`，`subscribe_items`（追更/预约可读，例：全球终考第四季）
+   - `GET /reading/msgapi/getnewmsggroupcount/v1/` → `code 0`，`total=7`（消息数可读）
+   - `GET /reading/bookapi/read_progress/list/v1/` 与 `/reading/bookapi/read_history/list/v1/` → `code 0`（空：该账号 App 端暂无进度/历史）
+   - `/reading/user/profile/get/v1/` 返回 100107 network err（参数不对，非鉴权失败）
+5. 待做（需用户批准后再做写操作验证）：收藏增删 `/reading/bookapi/bookshelf/video/update/v1/`、进度上报 `/reading/bookapi/read_progress/upload/v1/`、书架分组 `/reading/distribution/bookshelf_folder/*`；以及把会话注入 openhongguo SDK（AuthProvider）+ AAR 暴露登录接口。
