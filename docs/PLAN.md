@@ -1,0 +1,105 @@
+# hongguo-tv 开发计划（v1.0）
+
+> 唯一基准文档（2026-12-18 所有者批准「可以，非常不错……开始干吧」）。与 `docs/PREMISE.md`（前提）、`docs/FEASIBILITY.md`（阶段 0 调研）、`docs/SIGNING.md`（签名 PoC）、`docs/UI-NOTES.md` + `design/mockup.html`（界面设计稿）配套阅读；冲突时以本文件为准。
+
+## 0. 一句话
+
+给芝杜 Z1000 Pro（Android 9 / 32 位）做红果短剧的**非官方 Android TV 客户端**：遥控器友好、白/灰双主题、竖屏全屏播放；同时支持 arm64-v8a 以便手机/新盒子。
+
+## 1. v1.0 范围与验收
+
+**做**（首版）：首页（Hero + 继续观看 + 热播精选）、找剧（搜索 + 筛选 + 海报墙）、排行榜、新剧（上新日历）、详情（选集/简介 + 相关推荐）、播放（竖屏 + 两侧剧照模糊底 + 选集/清晰度/倍速/自动连播 + 断点续播 + 本机历史）、我的（本机收藏 / 历史 / 点赞 / 预约）、设置（主题 白/灰、画质上限、自动连播、缓存清理、检查更新、关于）。
+**不做但界面留位（标「预留」，点击 toast）**：扫码登录、弹幕（条+输入+开关）、评论、剧评、下载、消息、追更提醒、预约提交、分享、搜索输入法（先只读热词/推荐词）。
+
+**v1.0 验收（真机，所有者用遥控器实测）**
+1. 首页 5 秒内出内容（冷启动），方向键/OK/返回全流程可用；
+2. 搜索 → 详情 → 播放（1080p HEVC）→ 播完自动下一集；暂停/继续；左右 seek；上下换集；
+3. 断点续播：退出重进，从上次集数与秒数继续；
+4. 历史/收藏重启后仍在；设置里白/灰主题切换立即生效并持久化；
+5. 安装包同时含 `armeabi-v7a` + `arm64-v8a`；Z1000 Pro 可装可跑（不依赖 GMS / WebView）；
+6. GitHub Release 资产 `hongguo-tv-vX.Y.Z.apk`，打 tag 自动构建；应用内「检查更新」可跳转下载新 APK。
+
+## 2. 技术方案（已定）
+
+| 层 | 选型 | 理由 |
+|---|---|---|
+| 语言/UI | **Kotlin + Jetpack Compose**（Material3，`minSdk 21`、`targetSdk 34`、`compileSdk 34`），自有 D-pad 焦点（`FocusRequester`/`focusRestorer`），不用 Leanback | 不用 XML 也能写出与设计稿一致的界面；Z1000 Pro 是 tablet 系统无 Leanback；WebView 66 太老不能做 H5 壳 |
+| 协议/签名 | **fork `beilunyang/openhongguo`（v0.4.1 + PR #30 补丁）**，GitHub Actions 用 `gomobile bind` 产出 AAR，打进 APK（`jniLibs` 含 arm64-v8a / armeabi-v7a） | 纯 Go 签名、ABI 无关、Apache-2.0；已有 PoC 验证（`docs/SIGNING.md`）；不引入官方 32 位 .so |
+| 播放 | **AndroidX Media3 (ExoPlayer)** 播放 MP4 直链；CENC 用 **ClearKey**（或应用内本地代理解密）——阶段 2 先做 PoC 定路线 | 固件 `OMX.realtek.video.dec.hevc` 4K30 硬解；Media3 纯 Java 无 ABI 问题 |
+| 存储 | Room / DataStore（history、favorites、settings、device profile） | 全部本机，无账号 |
+| 设计 | 依 `design/mockup.html`（白默认 / 灰可选 / 无黑；PandaTv 式首页；竖屏两侧剧照模糊底） | 所有者已确认设计稿 |
+| 远端配置 | 启动拉一个 JSON（`api_hosts`、开关、`min_supported_version`），失败回退内置默认 | 接口变化不改 APK（见 §7） |
+| 构建 | GitHub Actions：`ubuntu-latest` + JDK 17 + Android SDK（预装）+ Gradle；tag `v*` → Release | NAS 无 JDK/SDK；与既有仓库流程一致 |
+
+## 3. 工程结构（本仓库）
+
+```
+app/                        Android 应用（Kotlin + Compose）
+  src/main/java/…/           ui/（home, find, rank, new, mine, settings, detail, player）/ data/ / protocol/
+third_party/openhongguo/     git submodule 或 CI 拉取的 fork（v0.4.1 + patches/pr30.diff）
+scripts/                     本地辅助脚本（抓取、验证、构建）
+docs/                        前置文档（本文件、PREMISE、FEASIBILITY、SIGNING、UI-NOTES）
+design/mockup.html           设计稿（基准界面）
+analysis/                    证据（manifest、build.prop、补丁等）
+.github/workflows/           release.yml（构建+发布）、probe.yml（接口探针）
+poc/probe/                   签名链路探针（已跑通）
+```
+
+## 4. 阶段与里程碑
+
+| 阶段 | 内容 | 交付/验证 | 状态 |
+|---|---|---|---|
+| S0 | 逆向/可行性、签名 PoC、设计稿 | `FEASIBILITY.md`、`SIGNING.md`、`mockup.html` | ✅ 已完成 |
+| **S1** | **工程骨架 + 协议接入 + CI 出包**：fork/patch openhongguo、CI 构建 AAR；Android 工程（Compose 主题 白/灰、D-pad 焦点、路由、基础框架）；`ProtocolService` 调通 首页/搜索/排行（真实数据）；**GH Actions 出第一个可安装 APK** | 真机可装、首页显示真实红果内容（或至少搜索/榜单） | ⏳ 进行中 |
+| S2 | 详情 + 播放：`ResolvePlayback` → CENC 解密 PoC（ffmpeg 本地验证）→ Media3 播放 1080p HEVC；选集、清晰度、倍速、自动连播、断点续播；本机历史 | 真机可完整看一集并连播下一集 | 待做 |
+| S3 | 找剧（筛选）/ 排行 / 新剧 / 我的（收藏·历史·点赞·预约）/ 设置；预留位占位 toast；缓存 | 对齐 `design/mockup.html` 全页面 | 待做 |
+| S4 | 真机验收、修 bug、v1.0.0 tag → Release；应用内检查更新；探针 workflow + 远端配置 | 所有者在 Z1000 Pro 实测通过 | 待做 |
+| 后续 | 扫码登录（Passport QR）、弹幕/评论、分享等（预留位转正）；备用 signer 服务 | 视接口状态与所有者需求 | 待定 |
+
+## 5. 构建与发布
+
+- `on: push tags v*` → job：① checkout；② JDK 17；③ 构建 openhongguo AAR（`gomobile bind`，需 Go + NDK — `ubuntu-latest` 自带 SDK，`sdkmanager "ndk;27.x"` 安装；或提前把 AAR 作为 `app/libs/openhongguo.aar` 入库避免每次编译）；④ `./gradlew assembleRelease`（`abiFilters += listOf("armeabi-v7a","arm64-v8a")`）；⑤ `softprops/action-gh-release` 上传 APK。
+- 签名：首版 debug 签名可装；正式用 repo secret `KEYSTORE_BASE64`/`KS_PASS`/`KEY_ALIAS`/`KEY_PASS`；APK 同签名可覆盖升级（应用内更新用）。
+- 版本：`versionName = tag`；`versionCode` 递增；`min_supported_version` 写进远端配置用于提示强更。
+- 选做加速：把 AAR 产物按 release 资产缓存（`openhongguo-aar-v0.4.1-r30`），CI 优先下载，脚本回退到本地构建。
+- 关键常量：`applicationId = com.bobvane.hongguotv`（避免与官方冲突），`ndk.abiFilters` 两个 ABI；不引入 arm64-only 依赖。
+
+## 6. 真机验证流程
+
+1. **首选 ADB**：请所有者在 Z1000 Pro 打开「设置 → 开发者选项 → USB 调试」（`persist.sys.usb.config=none` 默认关闭），告知盒子 IP；我们 `adb connect IP:5555` → `adb install -r app-debug.apk` → `adb logcat` / `adb shell screencap` 远程验证。（网络 ADB 是否可用待确认；不可用则）
+2. **U 盘/文件管理器**：下载 Release 的 APK → 用 `zidoo_file` / `zidoo_apkinstaller` 安装。
+3. 每阶段用真实截图/日志向所有者汇报；所有者遥控器实测签收。
+
+## 7. 接口/签名变化的长期应对（写入工程）
+
+1. **协议层隔离**：`protocol/` 只包 openhongguo AAR 的调用；UI 不感知接口；
+2. **固定版本 + 补丁**：`third_party/openhongguo` 钉 commit（v0.4.1）+ `patches/pr30.diff`；升级走 PR；
+3. **备用签名服务**：部署 `openhongguo-signer`（unidbg 跑官方 so，Docker）→ 在设置里可配 `SignerURL`（隐藏项/远端配置），内置签名失效时无需发版；
+4. **远端配置**：`https://raw.githubusercontent.com/bobvane/hongguo-tv/main/config/remote.json`（`api_hosts`、开关、`min_supported_version`、`signer_url`），拉取失败用内置默认；
+5. **定时探针**：`.github/workflows/probe.yml`（每日）跑 `poc/probe`（注册→搜索→分集→播放模型→取流），失败自动开 issue/通知；
+6. **预警信号**：watch `yangbin1322/hongguo-player` 的 release、openhongguo 的 issue/PR（`gh` 每日检查，变化即提示）。
+
+## 8. 风险
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| 红果接口/签名再变（2026 年已变多次） | 播放空、列表空 | §7 全套；签名服务热切；快速发版（tag → APK < 1h） |
+| 匿名设备被限（每设备一次/全空） | 播放失败 | 换设备重试（SDK 自带）；阶段 4 后做扫码登录 |
+| CENC 加密播不了（ClearKey 兼容） | 有画面无声/黑屏 | S2 先本地 ffmpeg + ClearKey PoC；失败改本地代理解密 |
+| 真机无法 ADB 调试 | 验证慢 | U 盘安装 + 截图；引导开 USB 调试 |
+| 老系统 Android 9 + 32 位 | 兼容性问题 | minSdk 21 / targetSdk 34、纯 Kotlin/Compose、双 ABI；早装真机 |
+| 灰色地带（非官方客户端） | 合规 | 仅自用；不绕过登录/付费/风控；不内置片段/内容 |
+
+## 9. S1 立即执行清单（本文件批准即开工）
+
+- [ ] 建 GitHub 仓库 `bobvane/hongguo-tv`（public）+ 推送现有文档
+- [ ] fork `beilunyang/openhongguo` → `bobvane/openhongguo`，在 `patches/` 留 PR#30 补丁
+- [ ] 新建 Android 工程（Gradle 8 / AGP 8 / Kotlin 2.x / Compose），白/灰主题 token、D-pad 焦点框架、路由
+- [ ] CI：构建 openhongguo AAR（或入库 AAR）+ `assembleDebug` + 上传 artifact；先拿到一个能装的 APK
+- [ ] 界面壳：首页（Hero/继续观看/热播精选）、顶栏、预留位 toast
+- [ ] 接协议：调 `search` / `listEpisodes` 真实数据渲染
+- [ ] 给所有者：第一版 APK + 安装说明（U 盘/ADB）
+
+## 10. 流程约定（沿用）
+
+所有者在场确认制的动作（建仓库、装工具、对外发布）先做/后报在聊天里说明；每个里程碑提交 tag 并汇总「改了什么 / 验证了什么 / 剩什么」；文档同步更新。

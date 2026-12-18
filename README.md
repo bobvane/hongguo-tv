@@ -10,7 +10,7 @@
 - [`docs/FEASIBILITY.md`](docs/FEASIBILITY.md) — **阶段 0 调研报告**：官方 APK 逆向、Z1000 Pro 固件逆向、可行性结论、GitHub Actions 构建方案、红果接口变化的长期应对。
 - [`docs/SIGNING.md`](docs/SIGNING.md) — **签名方案与 PoC**：开源 openhongguo（纯 Go 签名）+ PR #30 补丁；NAS 实测匿名注册/搜索/分集/播放/内容密钥/取流全通；备用 unidbg 签名服务；双 ABI 结论。
 - [`docs/UI-NOTES.md`](docs/UI-NOTES.md) — **界面参考与主题方向**：CupO-X / PandaTv 交互拆解、竖屏短剧适配、**黑白两套主题 token**、页面地图与遥控键位。
-- `docs/PLAN.md` — 开发计划（待所有者拍板路线后编写，批准后为唯一基准文档）。
+- [`docs/PLAN.md`](docs/PLAN.md) — **开发计划（v1.0，唯一基准文档）**：范围与验收、技术方案、阶段 S1–S4、CI/发布、真机验证、接口变化应对。
 
 ## 证据（`analysis/`）
 
@@ -20,4 +20,4 @@
 
 ## 状态
 
-阶段 0（逆向与可行性评估）完成；签名方案已确定并 PoC 验证通过（见 `docs/SIGNING.md`）。下一步：扫码登录 + CENC 解密 PoC，然后写 `docs/PLAN.md`。
+阶段 0 完成（逆向/可行性、签名 PoC、界面设计稿获批）。**开发阶段 S1 进行中**：工程骨架 + 协议接入 + GitHub Actions 出包。
