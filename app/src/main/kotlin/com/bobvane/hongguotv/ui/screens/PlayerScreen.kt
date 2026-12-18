@@ -77,6 +77,7 @@ import dev.openhongguo.Episode
 import dev.openhongguo.Season
 import dev.openhongguo.Stream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,6 +130,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
     var curEp by remember { mutableStateOf(r.epId) }
     var loadToken by remember { mutableIntStateOf(0) }
+    var prefetchJob by remember { mutableStateOf<Job?>(null) }
+    var prefetchEpId by remember { mutableStateOf<String?>(null) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
     val player = remember { ExoPlayer.Builder(ctx).build() }
@@ -144,6 +147,14 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     suspend fun load(target: Episode, preferIdx: Int? = null) {
         val token = ++loadToken
         err = null; ready = false; playing = false; posMs = 0; durMs = 0
+        val pj = prefetchJob
+        if (prefetchEpId == target.id && pj != null && pj.isActive) {
+            // 正好在预缓存这一集：等它下完/解完，直接本地播放（无下载进度条）
+            status = "正在准备下一集…"
+            runCatching { pj.join() }
+        } else {
+            prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
+        }
         status = "解析播放地址…"
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
@@ -188,6 +199,31 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             player.playWhenReady = true
         } catch (t: Throwable) {
             if (token == loadToken) err = t.message ?: t.toString()
+        }
+    }
+
+    // 当前集就绪后，后台把下一集（同清晰度）下载+解密到缓存；切集时直接本地播放
+    fun prefetchNext(curId: String) {
+        val idx = episodes.indexOfFirst { it.id == curId }
+        val nxt = episodes.getOrNull(idx + 1) ?: return
+        val qi = qualityIdx
+        prefetchEpId = nxt.id
+        prefetchJob = scope.launch {
+            runCatching {
+                val res = Repo.resolvePlayback(nxt.id)
+                val pb = res.playback
+                if (!pb.protected) return@runCatching
+                val key = res.contentKey?.key ?: return@runCatching
+                val list = pb.streams.sortedByDescending { it.height }
+                val chosen = list.getOrNull(qi.coerceIn(0, (list.size - 1).coerceAtLeast(0))) ?: return@runCatching
+                val out = File(cacheDir, "${nxt.id}_${chosen.definition}.mp4")
+                if (out.exists() && out.length() > 10_000) return@runCatching
+                val enc = File(cacheDir, "${nxt.id}_${chosen.definition}.enc")
+                downloadTo(chosen.url, enc) { }
+                CencDecryptor.decrypt(enc, out, key)
+                enc.delete()
+            }
+            prefetchEpId = null
         }
     }
 
@@ -253,6 +289,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         if (ready) {
             delay(150)
             runCatching { playFocus.requestFocus() }
+            prefetchNext(epId)
         }
     }
 
