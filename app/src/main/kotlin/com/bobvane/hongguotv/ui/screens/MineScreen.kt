@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -23,30 +22,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.bobvane.hongguotv.data.Fav
 import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
-import com.bobvane.hongguotv.ui.TvChip
-import com.bobvane.hongguotv.ui.Poster
-import com.bobvane.hongguotv.ui.PosterGrid
+import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
-import com.bobvane.hongguotv.ui.SectionHead
 import com.bobvane.hongguotv.ui.TopBar
 import com.bobvane.hongguotv.ui.TvButton
-import com.bobvane.hongguotv.ui.tvClickable
+import com.bobvane.hongguotv.ui.TvChip
 
 @Composable
 fun MineScreen(st: AppState) {
     val c = LocalTvColors.current
+    var tab by remember { mutableStateOf(0) } // 0 收藏 / 1 历史
     var favs by remember { mutableStateOf<List<Fav>>(emptyList()) }
     var hist by remember { mutableStateOf<List<Hist>>(emptyList()) }
 
@@ -63,47 +57,70 @@ fun MineScreen(st: AppState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("我的", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
+            Spacer(Modifier.width(16.dp))
+            TvChip("收藏 · ${favs.size}", selected = tab == 0, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) { tab = 0 }
+            Spacer(Modifier.width(8.dp))
+            TvChip("历史 · ${hist.size}", selected = tab == 1, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) { tab = 1 }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TvChip("未登录 · 扫码登录", height = 44.dp, fontSize = 15.sp, horizontalPadding = 16.dp) {
-                    st.showToast("扫码登录（首版预留）")
+                TvChip("未登录 · 扫码登录", height = 42.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                    st.showToast("抖音扫码登录：下一版接入")
                 }
                 Spacer(Modifier.width(8.dp))
                 ResBadge()
             }
         }
 
-        SectionHead("本机收藏", if (favs.isEmpty()) null else "${favs.size} 部", modifier = Modifier.padding(horizontal = 43.dp))
-        if (favs.isEmpty()) {
-            Box(Modifier.padding(horizontal = 43.dp).padding(vertical = 6.dp)) {
-                Text("还没有收藏。在详情页点「收藏」会出现在这里。", fontSize = 14.sp, color = c.text3)
-            }
-        } else {
-            PosterGrid(favs.map { it.cover to it.title }, onClick = { i ->
-                favs.getOrNull(i)?.let { st.go(Route.Detail(it.seriesId, it.title)) }
-            })
-        }
-
-        SectionHead("观看历史", if (hist.isEmpty()) null else "${hist.size} 条", modifier = Modifier.padding(horizontal = 43.dp))
-        if (hist.isEmpty()) {
-            Box(Modifier.padding(horizontal = 43.dp).padding(vertical = 6.dp)) {
-                Text("还没有观看记录。", fontSize = 14.sp, color = c.text3)
-            }
-        } else {
-            Column(Modifier.padding(horizontal = 43.dp)) {
-                hist.take(28).chunked(7).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 13.dp)) {
-                        row.forEach { h ->
-                            Poster(h.cover, h.title, onClick = {
-                                st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
-                            }, badge = "第 ${h.epNumber} 集")
+        if (tab == 0) {
+            if (favs.isEmpty()) {
+                Box(Modifier.padding(horizontal = 43.dp).padding(top = 40.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("还没有收藏", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text2)
+                        Spacer(Modifier.height(6.dp))
+                        Text("在剧集详情页点「收藏」，会出现在这里。", fontSize = 13.sp, color = c.text3)
+                    }
+                }
+            } else {
+                Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
+                    favs.chunked(7).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                            row.forEach { f ->
+                                MediaCard(
+                                    coverUrl = f.cover, title = f.title,
+                                    onClick = { st.go(Route.Detail(f.seriesId, f.title)) }
+                                )
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                TvButton("清空历史", onClick = {
-                    Prefs.clearHistory(); hist = emptyList(); st.showToast("已清空本机历史")
-                }, height = 38.dp, fontSize = 14.sp)
+            }
+        } else {
+            if (hist.isEmpty()) {
+                Box(Modifier.padding(horizontal = 43.dp).padding(top = 40.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("还没有观看记录", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text2)
+                        Spacer(Modifier.height(6.dp))
+                        Text("看过的剧会出现在这里，点一下接着看。", fontSize = 13.sp, color = c.text3)
+                    }
+                }
+            } else {
+                Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
+                    hist.take(28).chunked(7).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                            row.forEach { h ->
+                                MediaCard(
+                                    coverUrl = h.cover, title = h.title,
+                                    corner = "第 ${h.epNumber} 集",
+                                    onClick = { st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber)) }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TvButton("清空历史", onClick = {
+                        Prefs.clearHistory(); hist = emptyList(); st.showToast("已清空本机历史")
+                    }, height = 38.dp, fontSize = 14.sp)
+                }
             }
         }
         Spacer(Modifier.height(24.dp))

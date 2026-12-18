@@ -1,8 +1,6 @@
 package com.bobvane.hongguotv.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,33 +17,67 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
-import com.bobvane.hongguotv.ui.TvChip
-import com.bobvane.hongguotv.ui.Poster
+import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
 import com.bobvane.hongguotv.ui.TopBar
-import com.bobvane.hongguotv.ui.tvClickable
+import com.bobvane.hongguotv.ui.TvButton
+import com.bobvane.hongguotv.ui.TvChip
 import dev.openhongguo.NewRelease
 import dev.openhongguo.NewReleasePage
+import dev.openhongguo.SeriesSummary
+import kotlinx.coroutines.launch
+
+private fun todayYmd(): String {
+    val d = java.util.Calendar.getInstance()
+    return "%04d%02d%02d".format(d.get(java.util.Calendar.YEAR), d.get(java.util.Calendar.MONTH) + 1, d.get(java.util.Calendar.DAY_OF_MONTH))
+}
 
 @Composable
 fun NewScreen(st: AppState) {
     val c = LocalTvColors.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(0) } // 0 新剧推荐 / 1 上新日历
+
+    // ---- 新剧推荐（最新上架） ----
+    var rItems by remember { mutableStateOf<List<SeriesSummary>>(emptyList()) }
+    var rCursor by remember { mutableStateOf<String?>(null) }
+    var rHasMore by remember { mutableStateOf(false) }
+    var rLoading by remember { mutableStateOf(false) }
+    var rMore by remember { mutableStateOf(false) }
+    var rErr by remember { mutableStateOf<String?>(null) }
+    var rLoaded by remember { mutableStateOf(false) }
+
+    fun loadRecommend(cursor: String?) {
+        scope.launch {
+            if (cursor == null) { rLoading = true; rErr = null } else rMore = true
+            runCatching { Repo.shortFilter(mapOf("sort" to listOf("online_time")), cursor) }
+                .onSuccess { p ->
+                    rItems = if (cursor == null) p.items else rItems + p.items
+                    rCursor = p.cursor; rHasMore = p.hasMore; rLoaded = true
+                }
+                .onFailure { rErr = it.message ?: it.toString() }
+            rLoading = false; rMore = false
+        }
+    }
+
+    // ---- 上新日历 ----
     var page by remember { mutableStateOf<NewReleasePage?>(null) }
     var date by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
 
+    LaunchedEffect(Unit) { loadRecommend(null) }
     LaunchedEffect(retry, date) {
         err = null
         runCatching { Repo.newReleases(date) }
@@ -61,38 +92,72 @@ fun NewScreen(st: AppState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("新剧", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
-            Spacer(Modifier.width(12.dp))
-            Text("上新日历 · 可预约", fontSize = 13.sp, color = c.text3)
+            Spacer(Modifier.width(16.dp))
+            TvChip("新剧推荐", selected = tab == 0, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) { tab = 0 }
+            Spacer(Modifier.width(8.dp))
+            TvChip("上新日历", selected = tab == 1, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) { tab = 1 }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                if (tab == 0) "按上架时间 · 最新在前" else "可预约 · 上线后这里会标「已上线」",
+                fontSize = 13.sp, color = c.text3
+            )
         }
 
-        val dates = page?.dates ?: emptyList()
-        if (dates.isNotEmpty()) {
-            Row(
-                Modifier.padding(horizontal = 43.dp).padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                dates.forEach { d ->
-                    val on = (date ?: page?.date) == d
-                    val label = if (d.length >= 8) "${d.substring(4, 6)}-${d.substring(6, 8)}" else d
-                    TvChip("[ $label ]", selected = on, height = 38.dp, fontSize = 14.sp) { date = d }
-                }
-            }
-        }
-
-        when {
-            err != null -> StateBox(err!!, error = true) { retry++ }
-            page == null -> StateBox("正在加载上新日历…")
-            page!!.items.isEmpty() -> StateBox("这一天暂无上新")
-            else -> {
-                // 多行网格：竖着往下翻
-                Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
-                    page!!.items.chunked(7).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 13.dp)) {
-                            row.forEach { n -> NewCard(n) { st.go(Route.Detail(n.seriesId, n.title)) } }
+        if (tab == 0) {
+            when {
+                rErr != null -> StateBox(rErr!!, error = true) { loadRecommend(null) }
+                rLoading && rItems.isEmpty() -> StateBox("正在加载新剧推荐…")
+                rLoaded && rItems.isEmpty() -> StateBox("暂无新剧")
+                else -> {
+                    Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
+                        rItems.chunked(7).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                                row.forEach { s ->
+                                    MediaCard(
+                                        coverUrl = s.coverUrl, title = s.title,
+                                        badge = s.category.takeIf { it.isNotBlank() },
+                                        corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
+                                        onClick = { st.go(Route.Detail(s.id, s.title)) }
+                                    )
+                                }
+                            }
+                        }
+                        if (rHasMore) {
+                            TvButton(if (rMore) "加载中…" else "加载更多", onClick = { if (!rMore) loadRecommend(rCursor) }, height = 42.dp, fontSize = 15.sp)
                         }
                     }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Spacer(Modifier.height(24.dp))
+            }
+        } else {
+            val dates = page?.dates ?: emptyList()
+            val today = todayYmd()
+            if (dates.isNotEmpty()) {
+                Row(
+                    Modifier.padding(horizontal = 43.dp).padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dates.forEach { d ->
+                        val on = (date ?: page?.date) == d
+                        val label = (if (d == today) "今天 " else "") + if (d.length >= 8) "${d.substring(4, 6)}-${d.substring(6, 8)}" else d
+                        TvChip(label, selected = on, height = 36.dp, fontSize = 14.sp, horizontalPadding = 14.dp) { date = d }
+                    }
+                }
+            }
+            when {
+                err != null -> StateBox(err!!, error = true) { retry++ }
+                page == null -> StateBox("正在加载上新日历…")
+                page!!.items.isEmpty() -> StateBox("这一天暂无上新")
+                else -> {
+                    Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
+                        page!!.items.chunked(7).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                                row.forEach { n -> NewCard(n) { st.go(Route.Detail(n.seriesId, n.title)) } }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
@@ -100,15 +165,14 @@ fun NewScreen(st: AppState) {
 
 @Composable
 private fun NewCard(n: NewRelease, onClick: () -> Unit) {
-    val c = LocalTvColors.current
-    Column(Modifier.width(127.dp)) {
-        Poster(
-            n.coverUrl, n.title, onClick = onClick,
-            badge = if (n.online) null else "预约",
-            corner = if (n.online) "已上线" else null
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(n.heat.ifBlank { n.note.ifBlank { " " } }, fontSize = 11.sp, color = c.text2,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    MediaCard(
+        coverUrl = n.coverUrl,
+        title = n.title,
+        onClick = onClick,
+        badge = if (n.episodeCount > 0) "全 ${n.episodeCount} 集" else null,
+        corner = if (n.online) "已上线" else "预约",
+        foot = n.heat.takeIf { it.isNotBlank() },
+        subtitle = n.categories.firstOrNull(),
+        tags = n.categories.drop(1).take(2)
+    )
 }

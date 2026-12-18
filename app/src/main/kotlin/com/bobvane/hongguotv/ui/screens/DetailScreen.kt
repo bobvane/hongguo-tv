@@ -37,6 +37,7 @@ import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.CircleBtn
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
@@ -45,6 +46,7 @@ import com.bobvane.hongguotv.ui.tvClickable
 import dev.openhongguo.Episode
 import dev.openhongguo.Season
 import dev.openhongguo.Series
+import dev.openhongguo.SeriesSummary
 
 @Composable
 fun DetailScreen(st: AppState, r: Route.Detail) {
@@ -59,6 +61,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
     var epsLoading by remember(r.seriesId) { mutableStateOf(false) }
     var seasonIdx by remember(r.seriesId) { mutableIntStateOf(0) }
     var epsSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
+    var related by remember(r.seriesId) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
 
     LaunchedEffect(r.seriesId, retry) {
         err = null
@@ -66,6 +69,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
             .onSuccess { series = it }
             .onFailure { err = it.message ?: it.toString() }
         // 多季合集：拿季列表（单季剧 seasons 只有一项）
+        runCatching { Repo.seriesRecommend(r.seriesId) }.onSuccess { related = it.items }
         runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
             if (album.seasons.isNotEmpty()) {
                 seasons = album.seasons
@@ -121,7 +125,9 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                             listOfNotNull(
                                 s.author.takeIf { it.isNotBlank() },
                                 s.heat.takeIf { it > 0 }?.let { "热度 ${it / 10000} 万" },
-                                s.playCount.takeIf { it > 0 }?.let { "播放 ${it / 10000} 万" }
+                                s.playCount.takeIf { it > 0 }?.let { "播放 ${it / 10000} 万" },
+                                s.followCount.takeIf { it > 0 }?.let { "收藏 ${it / 10000} 万" },
+                                s.diggCount.takeIf { it > 0 }?.let { "点赞 ${it / 10000} 万" }
                             ).joinToString(" · ").ifBlank { " " },
                             fontSize = 13.sp, color = c.text2
                         )
@@ -206,6 +212,28 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                                         width = 64.dp, height = 40.dp, fontSize = 15.sp,
                                         shape = RoundedCornerShape(10.dp), horizontalPadding = 0.dp
                                     ) { startPlay(st, epsSeriesId, s, e) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (related.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "相关推荐", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = c.text,
+                        modifier = Modifier.padding(horizontal = 43.dp)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Column(Modifier.padding(horizontal = 43.dp)) {
+                        related.take(14).chunked(7).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                                row.forEach { x ->
+                                    MediaCard(
+                                        coverUrl = x.coverUrl, title = x.title,
+                                        badge = x.category.takeIf { it.isNotBlank() },
+                                        corner = if (x.episodeCount > 0) "全 ${x.episodeCount} 集" else null,
+                                        onClick = { st.go(Route.Detail(x.id, x.title)) }
+                                    )
                                 }
                             }
                         }

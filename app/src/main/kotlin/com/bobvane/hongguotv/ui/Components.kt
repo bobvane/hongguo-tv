@@ -272,6 +272,78 @@ fun Poster(
     }
 }
 
+/** 参考 PC 端的竖版卡片：封面 + 角标（集数/状态/季）+ 底部小字（热度）+ 标题 + 副标题 + 标签。 */
+@Composable
+fun MediaCard(
+    coverUrl: String,
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = 168.dp,
+    coverHeight: Dp = 222.dp,
+    badge: String? = null,
+    corner: String? = null,
+    foot: String? = null,
+    subtitle: String? = null,
+    tags: List<String> = emptyList()
+) {
+    val c = LocalTvColors.current
+    val shape = RoundedCornerShape(12.dp)
+    val f = tvFocus(shape, onClick)
+    Column(modifier.width(width)) {
+        Box(Modifier.fillMaxWidth().height(coverHeight).then(f.modifier).clip(RoundedCornerShape(12.dp)).background(c.bg2)) {
+            AsyncImage(
+                model = coverUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color(0x22101114), Color.Transparent, Color(0xAA101114)))
+                )
+            )
+            if (f.focused) Box(Modifier.fillMaxSize().background(Color(0x8CFFD60A)))
+            if (badge != null) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(7.dp).clip(RoundedCornerShape(50))
+                        .background(Color(0xE6FFFFFF)).padding(horizontal = 7.dp, vertical = 2.dp)
+                ) { Text(badge, fontSize = 10.sp, color = Color(0xFF15161B), fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
+            if (corner != null) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(7.dp).clip(RoundedCornerShape(50))
+                        .background(Color(0xB8111318)).padding(horizontal = 7.dp, vertical = 2.dp)
+                ) { Text(corner, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
+            if (foot != null) {
+                Text(
+                    foot, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(7.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            title.ifBlank { "—" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, minLines = 1
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, fontSize = 11.sp, color = c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (tags.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                tags.take(2).forEach { t ->
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(c.chip).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        Text(t, fontSize = 10.sp, color = c.chipFg, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SectionHead(title: String, sub: String? = null, more: String? = null, onMore: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val c = LocalTvColors.current

@@ -52,11 +52,19 @@ object Repo {
 
     suspend fun hotSearch(): HotSearch = io { c().hotSearch() }
 
-    suspend fun shortRank(content: String? = null, board: String? = null): ShortRanking =
-        io { c().shortRank(ShortRankQuery(content = content, board = board)) }
+    suspend fun shortRank(content: String? = null, board: String? = null, cursor: String? = null): ShortRanking =
+        io { c().shortRank(ShortRankQuery(content = content, board = board, cursor = cursor)) }
 
     suspend fun newReleases(date: String? = null): NewReleasePage =
         io { c().newReleases(NewReleaseQuery(date = date)) }
+
+    /** 短剧筛选面板（分组：体裁/主题/设定/背景/排序/类型/状态/受众/时间）。 */
+    suspend fun shortFilterPanel(genre: String = ""): List<dev.openhongguo.FilterRow> =
+        io { c().shortFilterPanel(genre) }
+
+    /** 按筛选条件列出短剧（selections: 分组 key → 选中的选项 value 列表）。 */
+    suspend fun shortFilter(selections: Map<String, List<String>>?, cursor: String? = null) =
+        io { c().shortFilter(dev.openhongguo.ShortFilterQuery(selections = selections, cursor = cursor)) }
 
     suspend fun getSeries(id: String): Series = io { c().getSeries(id) }
 
@@ -66,6 +74,10 @@ object Repo {
 
     /** 多季合集：返回该剧的季列表（单季剧时 seasons 只有一项）。 */
     suspend fun seasons(seriesId: String): Album = io { c().seasons(seriesId) }
+
+    /** 相关推荐（详情页底部）。 */
+    suspend fun seriesRecommend(seriesId: String): dev.openhongguo.Recommend =
+        io { c().seriesRecommend(seriesId) }
 
     suspend fun resetDevice() = io { c().resetDevice() }
 

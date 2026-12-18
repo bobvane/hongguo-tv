@@ -69,3 +69,13 @@ Base：`https://hongguoduanju.com`（红果官网，和公开 360p 预览同一�
 - v1：单列分组卡片（账号 / 播放 / 内容与推荐 / 外观 / 关于）；
 - v2：左分类 + 右选项双栏（更像电视系统设置）。
 等所有者选一版后再改代码。
+
+## 2026-12-19 实测结论（真机/手机）
+
+- **官网 web 扫码（`/passport/web/get_qrcode/`，aid=513755）不行**：手机红果 App 扫了提示「未识别正确二维码，请重试」；把二维码内容包成 `dragon8662://webview?url=...` 深链二维码，同样提示未识别。
+- **抖音授权扫码可行**（用户用 Windows 客户端实测成功）：手机抖音扫 `open.douyin.com/oauth/get_qrcode` 的码 → 抖音里出现「红果短剧官网 申请获得你的抖音头像、昵称」授权页 → 同意后客户端登录成功。
+- 客户端（yangbin1322/hongguo-player）仓库**无源码**，只有 README/docs/编译产物；Windows 版 `短剧播放器.exe` 字符串确认它同时带：
+  - 抖音 OAuth 扫码：`open.douyin.com/oauth/get_qrcode/`、`check_qrcode`（client_key 在二进制里，红果/番茄系）
+  - 红果 web 扫码：`/passport/web/get_qrcode/`、`/passport/web/check_qrconnect/`（≈我们已实现的，现已确认不能用）
+  - 手机号登录：`/passport/web/send_code/`、`/passport/web/sms_login/`（XOR-5 编码）
+- **下一步（明天做）**：走抖音 OAuth 扫码 —— 复用桌面客户端同样的 client_key 拿二维码 → 轮询 `check_qrcode` 拿 code → 找出「抖音 code 换红果账号会话」的那一步（桌面客户端扫码成功后的网络请求；候选：`api5-normal-lq.fqnovel.com/passport/...` 或 hongguoduanju.com 的 `/passport/web/auth/*`），拿到 sessionid 后只读验证收藏/历史接口。

@@ -1,11 +1,13 @@
 package com.bobvane.hongguotv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,108 +19,182 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.FocusInk
+import com.bobvane.hongguotv.ui.FocusYellow
 import com.bobvane.hongguotv.ui.LocalTvColors
-import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.TopBar
-import com.bobvane.hongguotv.ui.tvClickable
+import com.bobvane.hongguotv.ui.TvChip
+import com.bobvane.hongguotv.ui.tvFocus
+
+private val CATS = listOf("外观", "播放", "账号与互动", "内容与缓存", "关于")
 
 @Composable
 fun SettingsScreen(st: AppState) {
     val c = LocalTvColors.current
+    var cat by remember { mutableStateOf(0) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize()) {
         TopBar(st)
         Row(
-            Modifier.padding(horizontal = 43.dp).padding(top = 2.dp),
+            Modifier.padding(horizontal = 43.dp).padding(top = 2.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("设置", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
             Spacer(Modifier.width(12.dp))
             Text("红果TV v${com.bobvane.hongguotv.BuildConfig.VERSION_NAME.removePrefix("v")}", fontSize = 13.sp, color = c.text3)
         }
+        Spacer(Modifier.height(12.dp))
 
-        Column(Modifier.padding(horizontal = 43.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingRow("主题", "默认白；可切灰（无黑色主题）") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("light" to "白", "gray" to "灰").forEach { (k, label) ->
-                        TvChip(label, selected = st.theme == k, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) {
-                            if (st.theme != k) st.toggleTheme()
+        // 方案 2：左分类 + 右内容
+        Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 43.dp)) {
+            Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CATS.forEachIndexed { i, name ->
+                    val f = tvFocus(RoundedCornerShape(12.dp)) { cat = i }
+                    Box(
+                        Modifier.fillMaxWidth().then(f.modifier)
+                            .background(
+                                when {
+                                    f.focused -> FocusYellow
+                                    cat == i -> c.surface2
+                                    else -> Color.Transparent
+                                }, RoundedCornerShape(12.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                    ) {
+                        Text(
+                            name, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            color = when {
+                                f.focused -> FocusInk
+                                cat == i -> c.text
+                                else -> c.text2
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(22.dp))
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                    .padding(end = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (cat) {
+                    0 -> { // 外观
+                        SettingCard("主题配色", "默认白；可切灰（不做黑主题）。播放区域固定深色底。") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("light" to "白", "gray" to "灰").forEach { (k, label) ->
+                                    TvChip(label, selected = st.theme == k, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) {
+                                        if (st.theme != k) st.toggleTheme()
+                                    }
+                                }
+                            }
+                        }
+                        SettingCard("遥控焦点", "焦点走到哪都整块亮黄（琥珀黄 #FFD60A）+ 黑字，暗底/浅底都一眼看到。") {
+                            Box(
+                                Modifier.clip(RoundedCornerShape(9.dp)).background(FocusYellow)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) { Text("焦点示例", fontSize = 14.sp, color = FocusInk, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    1 -> { // 播放
+                        var sec by remember { mutableStateOf(Prefs.bufferSec) }
+                        SettingCard("起播缓冲", "网络流开始播放前先缓冲的时长；本地预缓存文件不等。") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(15 to "15 秒", 30 to "30 秒", 60 to "60 秒").forEach { (v, label) ->
+                                    TvChip(label, selected = sec == v, height = 38.dp, fontSize = 14.sp, horizontalPadding = 14.dp) {
+                                        sec = v; Prefs.bufferSec = v
+                                    }
+                                }
+                            }
+                        }
+                        var hide by remember { mutableStateOf(Prefs.osdHideSec) }
+                        SettingCard("控制栏自动隐藏", "播放时不操作，进度条/按钮自动消失。") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(5 to "5 秒", 10 to "10 秒", 0 to "不隐藏").forEach { (v, label) ->
+                                    TvChip(label, selected = hide == v, height = 38.dp, fontSize = 14.sp, horizontalPadding = 14.dp) {
+                                        hide = v; Prefs.osdHideSec = v
+                                    }
+                                }
+                            }
+                        }
+                        SettingCard("清晰度上限", "当前最高 1080p（播放页可随时切换）；后续按解码器自动选流。") {
+                            Text("1080p", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
+                        }
+                        SettingCard("自动连播 / 断点续播", "播完自动下一集；重开 App 从上次位置继续。") {
+                            Text("开", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    2 -> { // 账号与互动
+                        SettingCard("账号 · 扫码登录", "抖音扫码授权登录（已实测可用）；红果扫码不行。下一版接入。") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ResBadge()
+                                Spacer(Modifier.width(8.dp))
+                                TvChip("抖音扫码登录", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                    st.showToast("登录功能下一版接入（抖音扫码）")
+                                }
+                            }
+                        }
+                        SettingCard("弹幕", "弹幕条 / 输入 / 开关") { ResBadge() }
+                        SettingCard("评论 / 剧评", "评论区与剧评") { ResBadge() }
+                    }
+                    3 -> { // 内容与缓存
+                        SettingCard("本机观看记录", "清空本机观看历史（收藏不动）。") {
+                            TvChip("清空历史", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                Prefs.clearHistory(); st.showToast("已清空本机观看历史")
+                            }
+                        }
+                        SettingCard("播放缓存", "预缓存的下一集/当前集缓存文件（下一版加清理入口）。") {
+                            ResBadge()
+                        }
+                    }
+                    else -> { // 关于
+                        SettingCard(
+                            "红果TV",
+                            "红果短剧非官方 Android TV 客户端 · 与红果官方无关 · 仅个人自用 · 开源学习用途\n版本 v${com.bobvane.hongguotv.BuildConfig.VERSION_NAME.removePrefix("v")} · 仅 32 位 / 64 位通用 APK"
+                        ) {
+                            TvChip("检查更新", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                st.showToast("当前已是最新版本")
+                            }
+                        }
+                        SettingCard("项目地址", "github.com/bobvane/hongguo-tv") {
+                            Text("GitHub", fontSize = 14.sp, color = c.text3, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            }
-            SettingRow("起播缓冲", "开始播放前先缓冲的时长（本地缓存播放时基本秒开）") {
-                var sec by remember { mutableStateOf(Prefs.bufferSec) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(15 to "15 秒", 30 to "30 秒", 60 to "60 秒").forEach { (v, label) ->
-                        TvChip(label, selected = sec == v, height = 38.dp, fontSize = 14.sp, horizontalPadding = 14.dp) {
-                            sec = v; Prefs.bufferSec = v
-                        }
-                    }
-                }
-            }
-            SettingRow("控制栏自动隐藏", "播放时不操作，控制栏（进度条/按钮）自动消失") {
-                var sec by remember { mutableStateOf(Prefs.osdHideSec) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5 to "5 秒", 10 to "10 秒", 0 to "不隐藏").forEach { (v, label) ->
-                        TvChip(label, selected = sec == v, height = 38.dp, fontSize = 14.sp, horizontalPadding = 14.dp) {
-                            sec = v; Prefs.osdHideSec = v
-                        }
-                    }
-                }
-            }
-            SettingRow("清晰度上限", "首版默认最高 1080p（可在播放页切换）") {
-                Text("1080p", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
-            }
-            SettingRow("自动连播 / 断点续播", "播完自动下一集；重开 App 从上次位置继续") {
-                Text("开", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
-            }
-            SettingRow("弹幕", "弹幕条/输入/开关（首版不开发）") { ResBadge() }
-            SettingRow("评论 / 剧评", "评论区与剧评（首版不开发）") { ResBadge() }
-            SettingRow("账号 / 扫码登录", "红果账号与本机记录分开（首版不开发）") { ResBadge() }
-            SettingRow("数据与缓存", "清除本机观看历史与收藏") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TvChip("清空历史", height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) {
-                        Prefs.clearHistory(); st.showToast("已清空本机观看历史")
-                    }
-                    TvChip("检查更新", height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) {
-                        st.showToast("当前已是最新版本")
-                    }
-                }
-            }
-            SettingRow("关于", "非官方客户端 · 与红果官方无关 · 仅个人自用") {
-                Text("GitHub", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun SettingRow(k: String, desc: String, control: @Composable () -> Unit) {
+private fun SettingCard(title: String, desc: String, control: @Composable () -> Unit) {
     val c = LocalTvColors.current
-    Row(
-        Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(14.dp))
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(14.dp)).background(c.surface, RoundedCornerShape(14.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
-        Column(Modifier.width(210.dp)) {
-            Text(k, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
+                Spacer(Modifier.height(4.dp))
+                Text(desc, fontSize = 13.sp, color = c.text2, lineHeight = 18.sp)
+            }
+            Spacer(Modifier.width(16.dp))
+            control()
         }
-        Column(Modifier.weight(1f)) {
-            Text(desc, fontSize = 14.sp, color = c.text2)
-        }
-        control()
     }
 }
