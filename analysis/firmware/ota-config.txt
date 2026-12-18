@@ -1,0 +1,8 @@
+# Package Configuration
+secure_boot=0
+fw = boot bootimg.bin 0x20000000
+fw = recovery recoveryimg.bin 0x23200000
+fw = audioKernel bluecore.audio 0x0F900000
+fw = imageFile bootfile.image 0x1e800000  
+boot_av_num=1
+install_bootcode=1

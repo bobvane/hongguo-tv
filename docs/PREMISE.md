@@ -43,9 +43,12 @@
 ## 5. 已拍板（2026-12-18）
 
 - **项目名**：`hongguo-tv`（目录 `/vol1/hermes/workspace/hongguo-tv`，Hermes 项目 `p_f19e6e35`）
-- **目标设备**：芝杜 Zidoo Z1000 Pro（RTD1619DR，Android 9 系；支持 HEVC 硬解与第三方 APK 安装；ADB 是否开启待真机确认）
+- **目标设备**：芝杜 Zidoo Z1000 Pro（RTD1619DR；固件 v6.4.42 实测：Android 9 / API 28 / **仅 32 位 armeabi-v7a** / 无 Leanback / 240dpi / HEVC 硬解齐全 / WebView 66 / userdebug 可开 ADB）
 - **账号**：先不做登录；匿名设备看剧，收藏/历史只存本机；登录（扫码）以后再加
+- **阶段 0 调研报告**：`docs/FEASIBILITY.md`（官方 APK 逆向 + 固件逆向 + 可行性 + CI 构建 + 接口变化应对）
 
 ## 6. 待定事项
 
-- [ ] 路线（A 原生重写 / B 官方 App + 遥控适配层）—— 待路线确认后写 `docs/PLAN.md`
+- [ ] 签名路线：甲 复用官方 `libmetasec_ml.so` / 乙 局域网 sidecar 协议层 / 丙 自研签名（建议先 PoC 验证甲）
+- [ ] 真机通道：Z1000 Pro 是否可开 USB 调试（供 `adb connect` 验证）
+- [ ] 路线确认后写 `docs/PLAN.md` 并开始阶段 1
