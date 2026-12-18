@@ -46,6 +46,12 @@ android {
         }
     }
 
+    lint {
+        // release 构建不跑 lint 检查（避免 CI 拉 lint 依赖，之前因镜像 502 导致发布失败）
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
