@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.TopBar
 import com.bobvane.hongguotv.ui.tvClickable
@@ -47,15 +48,8 @@ fun SettingsScreen(st: AppState) {
             SettingRow("主题", "默认白；可切灰（无黑色主题）") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("light" to "白", "gray" to "灰").forEach { (k, label) ->
-                        val on = st.theme == k
-                        Box(
-                            Modifier.height(38.dp)
-                                .tvClickable(RoundedCornerShape(50)) { if (st.theme != k) st.toggleTheme() }
-                                .background(if (on) c.inverse else c.chip).padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                color = if (on) c.inverseFg else c.chipFg)
+                        TvChip(label, selected = st.theme == k, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) {
+                            if (st.theme != k) st.toggleTheme()
                         }
                     }
                 }
@@ -71,18 +65,12 @@ fun SettingsScreen(st: AppState) {
             SettingRow("账号 / 扫码登录", "红果账号与本机记录分开（首版不开发）") { ResBadge() }
             SettingRow("数据与缓存", "清除本机观看历史与收藏") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        Modifier.height(38.dp).tvClickable(RoundedCornerShape(50)) {
-                            Prefs.clearHistory(); st.showToast("已清空本机观看历史")
-                        }.background(c.chip).padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("清空历史", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text) }
-                    Box(
-                        Modifier.height(38.dp).tvClickable(RoundedCornerShape(50)) {
-                            st.showToast("当前已是最新版本")
-                        }.background(c.chip).padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text("检查更新", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text) }
+                    TvChip("清空历史", height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) {
+                        Prefs.clearHistory(); st.showToast("已清空本机观看历史")
+                    }
+                    TvChip("检查更新", height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) {
+                        st.showToast("当前已是最新版本")
+                    }
                 }
             }
             SettingRow("关于", "非官方客户端 · 与红果官方无关 · 仅个人自用") {

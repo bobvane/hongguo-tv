@@ -1,14 +1,20 @@
 package com.bobvane.hongguotv.ui.screens
 
+import android.app.Activity
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,9 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -55,12 +68,13 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
-import com.bobvane.hongguotv.ui.CircleBtn
+import com.bobvane.hongguotv.ui.DarkColors
+import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.TvButton
-import com.bobvane.hongguotv.ui.tvClickable
 import dev.openhongguo.Episode
+import dev.openhongguo.Season
 import dev.openhongguo.Stream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,45 +84,69 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val SPEEDS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
+private val SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val FOCUS_YELLOW = Color(0xFFFFD60A)
+private val PANEL_BG = Color(0x80111318)   // 50% 透明
+
+/** 弹窗类型：null / "ep" 选集 / "quality" 清晰度 / "speed" 倍速 */
+private enum class Popup { NONE, EP, QUALITY, SPEED }
 
 /**
- * S2 播放页：resolvePlayback → 下载 MP4 → CencDecryptor 解密到本地缓存 → ExoPlayer 播放。
- * 竖屏 9:16 居中、两侧剧照模糊底（低分辨率封面放大模拟）、进度条、上一集/下一集、
- * 选集面板、清晰度、倍速、自动连播、断点续播；评论/分享/下载/弹幕为预留位。
+ * S2+ 播放页：resolvePlayback → 下载 MP4 → CencDecryptor 解密到本地缓存 → ExoPlayer 播放。
+ * 竖屏 9:16 居中、两侧剧照模糊底、进度条、上一集/下一集、选集（含季）、清晰度/倍速弹窗、
+ * 自动连播、断点续播；评论/分享/下载/弹幕为预留位。播放时保持屏幕常亮。
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 fun PlayerScreen(st: AppState, r: Route.Play) {
+    CompositionLocalProvider(LocalTvColors provides DarkColors) {
+        PlayerContent(st, r)
+    }
+}
+
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+@Composable
+private fun PlayerContent(st: AppState, r: Route.Play) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var epId by remember(r.seriesId, r.epId, r.epNumber) { mutableStateOf(r.epId) }
     var epNumber by remember(r.seriesId, r.epId, r.epNumber) { mutableIntStateOf(r.epNumber) }
     var episodes by remember(r.seriesId) { mutableStateOf<List<Episode>>(emptyList()) }
+    var seasons by remember(r.seriesId) { mutableStateOf<List<Season>>(emptyList()) }
+    var seasonIdx by remember(r.seriesId) { mutableIntStateOf(0) }
+    var seasonSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
     var streams by remember { mutableStateOf<List<Stream>>(emptyList()) }
     var qualityIdx by remember { mutableIntStateOf(0) }
-    var epPanel by remember { mutableStateOf(false) }
+    var popup by remember { mutableStateOf(Popup.NONE) }
     var status by remember { mutableStateOf("准备中…") }
     var err by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
-    var speedIdx by remember { mutableIntStateOf(0) }
+    var speedIdx by remember { mutableIntStateOf(1) }
     var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
     var curEp by remember { mutableStateOf(r.epId) }
     var loadToken by remember { mutableIntStateOf(0) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
     val player = remember { ExoPlayer.Builder(ctx).build() }
+    val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+
+    // 播放时保持屏幕常亮（拦截系统屏保/休眠）
+    DisposableEffect(Unit) {
+        val w = (ctx as? Activity)?.window
+        w?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { w?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
 
     suspend fun load(target: Episode, preferIdx: Int? = null) {
         val token = ++loadToken
         err = null; ready = false; playing = false; posMs = 0; durMs = 0
         status = "解析播放地址…"
         epId = target.id; epNumber = target.number; curEp = target.id
-        Prefs.addHistory(Hist(r.seriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
+        Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
         try {
             val res = Repo.resolvePlayback(target.id)
             if (token != loadToken) return
@@ -160,6 +198,14 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
     }
 
     LaunchedEffect(r.seriesId, r.epId, r.epNumber) {
+        // 季列表（单季剧只有一项）
+        runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
+            if (album.seasons.isNotEmpty()) {
+                seasons = album.seasons
+                val i = album.seasons.indexOfFirst { it.seriesId == r.seriesId }
+                if (i >= 0) seasonIdx = i
+            }
+        }
         val eps = runCatching { Repo.listEpisodes(r.seriesId) }.getOrDefault(emptyList())
         episodes = eps
         // 没带 epId（如首页「播放第 1 集」）时，用刚拿到的分集列表定位到要播的那一集
@@ -202,6 +248,14 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
         }
     }
 
+    // 播放就绪后把焦点给「暂停/播放」按钮（遥控器一眼可见）
+    LaunchedEffect(ready) {
+        if (ready) {
+            delay(150)
+            runCatching { playFocus.requestFocus() }
+        }
+    }
+
     LaunchedEffect(player) {
         var tick = 0
         while (true) {
@@ -214,6 +268,8 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
             delay(500)
         }
     }
+
+    BackHandler(enabled = popup != Popup.NONE) { popup = Popup.NONE }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // 剧照模糊底：取 40px 小图放大（API 28 无 Modifier.blur）
@@ -234,6 +290,9 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    keepScreenOn = true
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                 }
             },
             update = { it.player = player },
@@ -245,12 +304,13 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
             Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleBtn("‹") { st.back() }
+            PvBtn("‹ 返回", height = 40.dp, fontSize = 14.sp) { st.back() }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.title, fontSize = 19.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
                 Text(
-                    "第 $epNumber 集" + (streams.getOrNull(qualityIdx)?.definition?.let { " · $it" } ?: ""),
+                    (if (seasons.size > 1) "第 ${seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)} 季 · " else "") +
+                        "第 $epNumber 集" + (streams.getOrNull(qualityIdx)?.definition?.let { " · $it" } ?: ""),
                     fontSize = 13.sp, color = Color(0xFFDDDDDD)
                 )
             }
@@ -264,14 +324,14 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            RailBtn(if (fav) "★\n已收藏" else "☆\n收藏") {
+            PvBtn(if (fav) "★\n已收藏" else "☆\n收藏", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) {
                 val now = Prefs.toggleFav(Fav(r.seriesId, r.title, r.cover))
                 fav = now
                 st.showToast(if (now) "已收藏（本机）" else "已取消收藏")
             }
-            RailBtn("💬\n评论") { st.showToast("评论（首版预留）") }
-            RailBtn("⇪\n分享") { st.showToast("分享（首版预留）") }
-            RailBtn("↓\n下载") { st.showToast("下载（首版预留）") }
+            PvBtn("💬\n评论", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("评论（首版预留）") }
+            PvBtn("⇪\n分享", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("分享（首版预留）") }
+            PvBtn("↓\n下载", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("下载（首版预留）") }
         }
 
         if (err != null || !ready) {
@@ -324,28 +384,22 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                CtrlBtn("⏪ 10s") { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
-                CtrlBtn(if (playing) "⏸ 暂停" else "▶ 播放", primary = true) {
+                PvBtn("⏪ 10s") { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
+                PvBtn(if (playing) "⏸ 暂停" else "▶ 播放", primary = true, modifier = Modifier.focusRequester(playFocus)) {
                     if (player.isPlaying) player.pause()
                     else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
                     else player.play()
                 }
-                CtrlBtn("10s ⏩") { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
-                CtrlBtn("◀ 上一集") { nextEpisode(-1) }
-                CtrlBtn("下一集 ▶") { nextEpisode(1) }
+                PvBtn("10s ⏩") { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
+                PvBtn("◀ 上一集") { nextEpisode(-1) }
+                PvBtn("下一集 ▶") { nextEpisode(1) }
                 Spacer(Modifier.weight(1f))
-                CtrlBtn(if (epPanel) "选集 ▲" else "选集") { epPanel = !epPanel }
-                CtrlBtn("清晰度 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}") {
-                    if (streams.size > 1) {
-                        val next = (qualityIdx + 1) % streams.size
-                        val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
-                        scope.launch { load(target, next) }
-                        st.showToast("清晰度：${streams[next].definition}")
-                    } else st.showToast("只有一档清晰度")
+                PvBtn("选集", selected = popup == Popup.EP) { popup = if (popup == Popup.EP) Popup.NONE else Popup.EP }
+                PvBtn("清晰度 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}", selected = popup == Popup.QUALITY) {
+                    popup = if (popup == Popup.QUALITY) Popup.NONE else Popup.QUALITY
                 }
-                CtrlBtn("倍速 ${SPEEDS[speedIdx]}x") {
-                    speedIdx = (speedIdx + 1) % SPEEDS.size
-                    player.setPlaybackSpeed(SPEEDS[speedIdx])
+                PvBtn("倍速 ${trimSpeed(SPEEDS[speedIdx])}x", selected = popup == Popup.SPEED) {
+                    popup = if (popup == Popup.SPEED) Popup.NONE else Popup.SPEED
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("弹幕", fontSize = 13.sp, color = Color(0xFFCCCCCC), fontWeight = FontWeight.Bold)
@@ -355,67 +409,153 @@ fun PlayerScreen(st: AppState, r: Route.Play) {
             }
         }
 
-        if (epPanel) {
-            Column(
-                Modifier.align(Alignment.CenterEnd).padding(end = 90.dp, top = 80.dp, bottom = 90.dp)
-                    .width(520.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xF2111318)).padding(16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("选集", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
-                    Spacer(Modifier.width(8.dp))
-                    Text("共 ${episodes.size} 集", fontSize = 12.sp, color = Color(0xFFAAAAAA))
-                    Spacer(Modifier.weight(1f))
-                    Text("返回键关闭", fontSize = 11.sp, color = Color(0xFF888888))
-                }
-                Spacer(Modifier.height(10.dp))
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    episodes.chunked(8).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 7.dp)) {
-                            row.forEach { e ->
-                                val on = e.id == epId
-                                Box(
-                                    Modifier.size(54.dp, 38.dp)
-                                        .tvClickable(RoundedCornerShape(9.dp)) {
-                                            epPanel = false
-                                            scope.launch { load(e) }
-                                        }
-                                        .background(if (on) Color.White else Color(0x22FFFFFF)),
-                                    contentAlignment = Alignment.Center
+        // ===== 弹窗（选集 / 清晰度 / 倍速），50% 透明底 =====
+        when (popup) {
+            Popup.EP -> {
+                PanelBox(
+                    title = "选集",
+                    subtitle = "共 ${episodes.size} 集" + if (seasons.size > 1) " · 共 ${seasons.size} 季" else ""
+                ) {
+                    if (seasons.size > 1) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier.padding(bottom = 10.dp).horizontalScroll(rememberScrollState())
+                        ) {
+                            seasons.forEachIndexed { idx, sn ->
+                                PvBtn(
+                                    "第 ${sn.index} 季" + if (sn.episodeCount > 0) " · ${sn.episodeCount} 集" else "",
+                                    selected = idx == seasonIdx, height = 34.dp, fontSize = 13.sp, shape = RoundedCornerShape(50)
                                 ) {
-                                    Text("${e.number}", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                        color = if (on) Color(0xFF111318) else Color.White)
+                                    if (idx != seasonIdx) {
+                                        seasonIdx = idx
+                                        seasonSeriesId = sn.seriesId
+                                        scope.launch {
+                                            episodes = runCatching { Repo.listEpisodes(sn.seriesId) }.getOrDefault(emptyList())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        episodes.chunked(8).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(bottom = 7.dp)) {
+                                row.forEach { e ->
+                                    PvBtn(
+                                        "${e.number}", selected = e.id == epId,
+                                        width = 54.dp, height = 38.dp, fontSize = 14.sp, shape = RoundedCornerShape(9.dp)
+                                    ) {
+                                        popup = Popup.NONE
+                                        scope.launch { load(e) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            Popup.QUALITY -> {
+                PanelBox(title = "清晰度", subtitle = "当前 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        streams.forEachIndexed { i, s ->
+                            val mb = if (s.size > 0) " · ${"%.1f".format(s.size / 1048576.0)} MB" else ""
+                            PvBtn(
+                                "${s.definition}  ${s.width}×${s.height}$mb" + (if (s.codec.isNotBlank()) " · ${s.codec}" else ""),
+                                selected = i == qualityIdx, height = 40.dp, fontSize = 14.sp, shape = RoundedCornerShape(10.dp), fullWidth = true
+                            ) {
+                                popup = Popup.NONE
+                                if (i != qualityIdx) {
+                                    val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+                                    scope.launch { load(target, i) }
+                                    st.showToast("清晰度：${streams[i].definition}")
+                                }
+                            }
+                        }
+                        if (streams.isEmpty()) Text("暂无清晰度信息", fontSize = 13.sp, color = Color(0xFFAAAAAA))
+                    }
+                }
+            }
+            Popup.SPEED -> {
+                PanelBox(title = "播放速度", subtitle = "当前 ${trimSpeed(SPEEDS[speedIdx])}x") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SPEEDS.forEachIndexed { i, sp ->
+                            PvBtn(
+                                "${trimSpeed(sp)}x" + when (sp) { 1.0f -> "（正常）"; 2.0f -> "（快）"; 0.75f -> "（慢）"; else -> "" },
+                                selected = i == speedIdx, height = 40.dp, fontSize = 14.sp, shape = RoundedCornerShape(10.dp), fullWidth = true
+                            ) {
+                                speedIdx = i
+                                player.setPlaybackSpeed(sp)
+                                popup = Popup.NONE
+                                st.showToast("倍速：${trimSpeed(sp)}x")
+                            }
+                        }
+                    }
+                }
+            }
+            Popup.NONE -> {}
         }
     }
 }
 
+private fun trimSpeed(v: Float): String = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else v.toString()
+
+/** 半透明面板容器（50% 透明） */
 @Composable
-private fun CtrlBtn(text: String, primary: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.height(42.dp).tvClickable(RoundedCornerShape(50), onClick)
-            .background(if (primary) Color.White else Color(0x33FFFFFF))
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center
+private fun BoxScope.PanelBox(title: String, subtitle: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier.align(Alignment.CenterEnd).padding(end = 96.dp, top = 84.dp, bottom = 96.dp)
+            .width(520.dp).clip(RoundedCornerShape(18.dp)).background(PANEL_BG).padding(16.dp)
     ) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            color = if (primary) Color(0xFF111318) else Color.White, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
+            Spacer(Modifier.width(8.dp))
+            Text(subtitle, fontSize = 12.sp, color = Color(0xFFCCCCCC))
+            Spacer(Modifier.weight(1f))
+            Text("返回键关闭", fontSize = 11.sp, color = Color(0xFFAAAAAA))
+        }
+        Spacer(Modifier.height(10.dp))
+        content()
     }
 }
 
+/** 播放页按钮：聚焦时变琥珀黄底黑字（高对比，遥控一眼可见）。 */
 @Composable
-private fun RailBtn(text: String, onClick: () -> Unit) {
+private fun PvBtn(
+    text: String,
+    primary: Boolean = false,
+    selected: Boolean = false,
+    width: Dp? = null,
+    height: Dp = 42.dp,
+    fontSize: TextUnit = 14.sp,
+    shape: Shape = RoundedCornerShape(50),
+    fullWidth: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val bg = when {
+        focused -> FOCUS_YELLOW
+        selected || primary -> Color.White
+        else -> Color(0x40FFFFFF)
+    }
+    val fg = if (focused || selected || primary) Color(0xFF111318) else Color.White
     Box(
-        Modifier.size(58.dp).tvClickable(RoundedCornerShape(14.dp), onClick)
-            .background(Color(0x33FFFFFF)),
+        modifier
+            .then(if (fullWidth) Modifier.fillMaxWidth() else if (width != null) Modifier.width(width) else Modifier)
+            .height(height)
+            .graphicsLayer {
+                val s = if (focused) 1.08f else 1f
+                scaleX = s; scaleY = s
+            }
+            .then(if (focused) Modifier.border(3.dp, Color(0xFF111318), shape) else Modifier)
+            .clip(shape)
+            .background(bg)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold, lineHeight = 16.sp)
+        Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
 }
 

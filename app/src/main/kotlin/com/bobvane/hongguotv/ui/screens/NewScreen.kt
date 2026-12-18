@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.Poster
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
@@ -73,14 +74,7 @@ fun NewScreen(st: AppState) {
                 dates.forEach { d ->
                     val on = (date ?: page?.date) == d
                     val label = if (d.length >= 8) "${d.substring(4, 6)}-${d.substring(6, 8)}" else d
-                    Box(
-                        Modifier.height(38.dp).tvClickable(RoundedCornerShape(50)) { date = d }
-                            .background(if (on) c.inverse else c.chip).padding(horizontal = 15.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("[ $label ]", fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                            color = if (on) c.inverseFg else c.chipFg)
-                    }
+                    TvChip("[ $label ]", selected = on, height = 38.dp, fontSize = 14.sp) { date = d }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.bobvane.hongguotv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +37,13 @@ import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.CircleBtn
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
 import com.bobvane.hongguotv.ui.TvButton
 import com.bobvane.hongguotv.ui.tvClickable
 import dev.openhongguo.Episode
+import dev.openhongguo.Season
 import dev.openhongguo.Series
 
 @Composable
@@ -52,13 +55,28 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
     var retry by remember(r.seriesId) { mutableIntStateOf(0) }
     var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
     var lastEp by remember(r.seriesId) { mutableStateOf(Prefs.history().firstOrNull { it.seriesId == r.seriesId }) }
+    var seasons by remember(r.seriesId) { mutableStateOf<List<Season>>(emptyList()) }
+    var seasonIdx by remember(r.seriesId) { mutableIntStateOf(0) }
+    var epsSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
 
     LaunchedEffect(r.seriesId, retry) {
         err = null
         runCatching { Repo.getSeries(r.seriesId) }
             .onSuccess { series = it }
             .onFailure { err = it.message ?: it.toString() }
-        runCatching { Repo.listEpisodes(r.seriesId) }
+        // 多季合集：拿季列表（单季剧 seasons 只有一项）
+        runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
+            if (album.seasons.isNotEmpty()) {
+                seasons = album.seasons
+                val i = album.seasons.indexOfFirst { it.seriesId == r.seriesId }
+                if (i >= 0) { seasonIdx = i; epsSeriesId = album.seasons[i].seriesId }
+            }
+        }
+    }
+
+    LaunchedEffect(epsSeriesId, retry) {
+        episodes = null
+        runCatching { Repo.listEpisodes(epsSeriesId) }
             .onSuccess { episodes = it }
             .onFailure { if (err == null) err = it.message ?: it.toString() }
     }
@@ -114,7 +132,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                                 if (lastEp != null) "▶ 继续播放 第 ${lastEp!!.epNumber} 集" else "▶ 播放第 1 集",
                                 onClick = {
                                     val target = ep ?: return@TvButton
-                                    startPlay(st, s, target)
+                                    startPlay(st, epsSeriesId, s, target)
                                 },
                                 primary = true, height = 48.dp, fontSize = 17.sp
                             )
@@ -130,10 +148,35 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Row(Modifier.padding(horizontal = 43.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("选集", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
-                    Spacer(Modifier.width(10.dp))
-                    Text("共 ${episodes?.size ?: 0} 集", fontSize = 13.sp, color = c.text3)
+                Column(Modifier.padding(horizontal = 43.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("选集", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "共 ${episodes?.size ?: 0} 集" + if (seasons.size > 1) " · 共 ${seasons.size} 季" else "",
+                            fontSize = 13.sp, color = c.text3
+                        )
+                        if (seasons.size > 1) {
+                            Spacer(Modifier.width(14.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
+                                seasons.forEachIndexed { idx, sn ->
+                                    TvChip(
+                                        "第 ${sn.index} 季" + if (sn.episodeCount > 0) " · ${sn.episodeCount} 集" else "",
+                                        selected = idx == seasonIdx, height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp
+                                    ) {
+                                        if (idx != seasonIdx) {
+                                            seasonIdx = idx
+                                            epsSeriesId = sn.seriesId
+                                            lastEp = Prefs.history().firstOrNull { it.seriesId == sn.seriesId }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
 
@@ -147,16 +190,11 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                         eps.chunked(12).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { e ->
-                                    val isLast = lastEp?.epId == e.id
-                                    Box(
-                                        Modifier.height(40.dp).width(64.dp)
-                                            .tvClickable(RoundedCornerShape(10.dp)) { startPlay(st, s, e) }
-                                            .background(if (isLast) c.inverse else c.chip),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("${e.number}", fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                            color = if (isLast) c.inverseFg else c.chipFg)
-                                    }
+                                    TvChip(
+                                        "${e.number}", selected = lastEp?.epId == e.id,
+                                        width = 64.dp, height = 40.dp, fontSize = 15.sp,
+                                        shape = RoundedCornerShape(10.dp), horizontalPadding = 0.dp
+                                    ) { startPlay(st, epsSeriesId, s, e) }
                                 }
                             }
                         }
@@ -181,7 +219,7 @@ private fun Chip(text: String, inverse: Boolean = false) {
     }
 }
 
-private fun startPlay(st: AppState, s: Series, e: Episode) {
-    Prefs.addHistory(Hist(s.id, s.title, s.coverUrl, e.number, e.id, System.currentTimeMillis()))
-    st.go(Route.Play(s.id, s.title, s.coverUrl, e.id, e.number))
+private fun startPlay(st: AppState, seriesId: String, s: Series, e: Episode) {
+    Prefs.addHistory(Hist(seriesId, s.title, s.coverUrl, e.number, e.id, System.currentTimeMillis()))
+    st.go(Route.Play(seriesId, s.title, s.coverUrl, e.id, e.number))
 }

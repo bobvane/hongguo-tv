@@ -21,10 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,21 +39,35 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import dev.openhongguo.SeriesSummary
 
-/** 焦点：放大 + 描边环（与设计稿一致）。 */
+/** 方案 B：焦点 = 琥珀黄底 + 墨黑字 + 深色描边 + 放大 6% + 投影（浅色页与播放器一致）。 */
+val FocusYellow = Color(0xFFFFD60A)
+val FocusInk = Color(0xFF111318)
+
+class TvFocus internal constructor(val modifier: Modifier, val focused: Boolean)
+
+/** 焦点态 + 点击（放大、投影、聚焦描边）；返回 modifier 与当前是否聚焦，供调用方切换底色/字色。 */
 @Composable
-fun Modifier.tvClickable(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): Modifier {
+fun tvFocus(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): TvFocus {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val c = LocalTvColors.current
-    return this
+    val m = Modifier
         .graphicsLayer {
-            val s = if (focused) 1.03f else 1f
+            val s = if (focused) 1.06f else 1f
             scaleX = s; scaleY = s
+            shadowElevation = if (focused) 18.dp.toPx() else 0f
+            this.shape = shape
+            clip = false
         }
-        .border(if (focused) 3.dp else 0.dp, if (focused) c.ring else Color.Transparent, shape)
+        .then(if (focused) Modifier.border(3.dp, FocusInk, shape) else Modifier)
         .clip(shape)
         .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    return TvFocus(m, focused)
 }
+
+/** 兼容旧写法：只返回 modifier（不换底色）。新代码请用 tvFocus 或 TvChip/TvButton。 */
+@Composable
+fun Modifier.tvClickable(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): Modifier =
+    tvFocus(shape, onClick).modifier
 
 @Composable
 fun TvButton(
@@ -68,26 +79,86 @@ fun TvButton(
     fontSize: TextUnit = 16.sp
 ) {
     val c = LocalTvColors.current
+    val f = tvFocus(RoundedCornerShape(50), onClick)
     Box(
         modifier
+            .then(f.modifier)
             .height(height)
-            .tvClickable(RoundedCornerShape(50), onClick)
-            .background(if (primary) c.inverse else c.chip)
+            .background(
+                when {
+                    f.focused -> FocusYellow
+                    primary -> c.inverse
+                    else -> c.chip
+                }
+            )
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = if (primary) c.inverseFg else c.text, fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(
+            text,
+            color = when {
+                f.focused -> FocusInk
+                primary -> c.inverseFg
+                else -> c.text
+            },
+            fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1
+        )
     }
 }
 
 @Composable
 fun CircleBtn(label: String, size: Dp = 38.dp, onClick: () -> Unit) {
     val c = LocalTvColors.current
+    val f = tvFocus(CircleShape, onClick)
     Box(
-        Modifier.size(size).tvClickable(CircleShape, onClick).background(c.chip),
+        Modifier.size(size).then(f.modifier).background(if (f.focused) FocusYellow else c.chip),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 17.sp, color = c.text, fontWeight = FontWeight.Bold)
+        Text(label, fontSize = 17.sp, color = if (f.focused) FocusInk else c.text, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** 通用「胶囊/方块」选项（tab、热搜词、日期、榜单、季、集数…）：聚焦时整块变黄底黑字。 */
+@Composable
+fun TvChip(
+    text: String,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    height: Dp = 38.dp,
+    width: Dp? = null,
+    fontSize: TextUnit = 14.sp,
+    shape: Shape = RoundedCornerShape(50),
+    horizontalPadding: Dp = 15.dp,
+    onClick: () -> Unit
+) {
+    val c = LocalTvColors.current
+    val f = tvFocus(shape, onClick)
+    Box(
+        modifier
+            .then(if (width != null) Modifier.width(width) else Modifier)
+            .then(f.modifier)
+            .height(height)
+            .background(
+                when {
+                    f.focused -> FocusYellow
+                    selected -> c.inverse
+                    else -> c.chip
+                }
+            )
+            .padding(horizontal = horizontalPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            color = when {
+                f.focused -> FocusInk
+                selected -> c.inverseFg
+                else -> c.chipFg
+            },
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -120,16 +191,30 @@ fun TopBar(st: AppState) {
         Spacer(Modifier.width(18.dp))
         tabs.forEach { (key, label) ->
             val selected = st.tab == key
+            val f = tvFocus(RoundedCornerShape(50)) { st.tabTo(key) }
             Box(
                 Modifier
                     .padding(horizontal = 2.dp)
-                    .tvClickable(RoundedCornerShape(50)) { st.tabTo(key) }
-                    .background(if (selected) c.chip else Color.Transparent)
+                    .then(f.modifier)
+                    .background(
+                        when {
+                            f.focused -> FocusYellow
+                            selected -> c.chip
+                            else -> Color.Transparent
+                        }
+                    )
                     .height(40.dp)
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(label, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (selected) c.text else c.text2)
+                Text(
+                    label, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    color = when {
+                        f.focused -> FocusInk
+                        selected -> c.text
+                        else -> c.text2
+                    }
+                )
             }
         }
         Spacer(Modifier.weight(1f))
@@ -149,7 +234,8 @@ fun Poster(
     corner: String? = null
 ) {
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.size(127.dp, 167.dp).tvClickable(shape, onClick).background(LocalTvColors.current.bg2)) {
+    val f = tvFocus(shape, onClick)
+    Box(modifier.size(127.dp, 167.dp).then(f.modifier).background(LocalTvColors.current.bg2)) {
         AsyncImage(
             model = coverUrl,
             contentDescription = null,
@@ -162,6 +248,10 @@ fun Poster(
                 Brush.verticalGradient(listOf(Color.Transparent, Color(0x99101114)))
             )
         )
+        // 方案 B：聚焦时整张海报盖一层琥珀黄（仍能看清封面）
+        if (f.focused) {
+            Box(Modifier.fillMaxSize().background(Color(0x8CFFD60A)))
+        }
         Text(
             title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
@@ -198,30 +288,17 @@ fun SectionHead(title: String, sub: String? = null, more: String? = null, onMore
     }
 }
 
+/** 多行网格：竖着往下翻（不用遥控器横向平移）。 */
 @Composable
 fun PosterRow(title: String, sub: String?, items: List<SeriesSummary>, onOpen: (SeriesSummary) -> Unit) {
     if (items.isEmpty()) return
     Column(Modifier.padding(horizontal = 43.dp)) {
         SectionHead(title, sub)
-        // 多行网格：竖着往下翻（不用遥控器横向平移）
         items.chunked(7).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 13.dp)) {
                 row.forEach { it2 ->
                     Poster(it2.coverUrl, it2.title, onClick = { onOpen(it2) }, badge = if (it2.category.isNotEmpty()) it2.category else null)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun PosterRowFixed(title: String, sub: String?, covers: List<Pair<String, String>>, badge: List<String?> = emptyList(), onOpen: (Int) -> Unit) {
-    if (covers.isEmpty()) return
-    Column(Modifier.padding(horizontal = 43.dp)) {
-        SectionHead(title, sub)
-        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            covers.take(8).forEachIndexed { i, (cover, t) ->
-                Poster(cover, t, onClick = { onOpen(i) }, badge = badge.getOrNull(i))
             }
         }
     }

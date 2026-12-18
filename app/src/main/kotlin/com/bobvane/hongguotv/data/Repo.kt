@@ -18,6 +18,7 @@ import dev.openhongguo.RankList
 import dev.openhongguo.NewReleasePage
 import dev.openhongguo.NewReleaseQuery
 import dev.openhongguo.HotSearch
+import dev.openhongguo.Album
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,6 +63,9 @@ object Repo {
     suspend fun listEpisodes(seriesId: String): List<Episode> = io { c().listEpisodes(seriesId).items }
 
     suspend fun resolvePlayback(episodeId: String): PlaybackResult = io { c().resolvePlayback(episodeId) }
+
+    /** 多季合集：返回该剧的季列表（单季剧时 seasons 只有一项）。 */
+    suspend fun seasons(seriesId: String): Album = io { c().seasons(seriesId) }
 
     suspend fun resetDevice() = io { c().resetDevice() }
 

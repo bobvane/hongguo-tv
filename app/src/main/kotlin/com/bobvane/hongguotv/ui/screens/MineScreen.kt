@@ -34,6 +34,7 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.Poster
 import com.bobvane.hongguotv.ui.PosterGrid
 import com.bobvane.hongguotv.ui.ResBadge
@@ -64,12 +65,8 @@ fun MineScreen(st: AppState) {
             Text("我的", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.height(44.dp).tvClickable(RoundedCornerShape(50)) { st.showToast("扫码登录（首版预留）") }
-                        .background(c.chip).padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("未登录 · 扫码登录", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
+                TvChip("未登录 · 扫码登录", height = 44.dp, fontSize = 15.sp, horizontalPadding = 16.dp) {
+                    st.showToast("扫码登录（首版预留）")
                 }
                 Spacer(Modifier.width(8.dp))
                 ResBadge()

@@ -34,6 +34,8 @@ import coil.compose.AsyncImage
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.tvFocus
+import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
 import com.bobvane.hongguotv.ui.TopBar
@@ -80,17 +82,7 @@ fun RankScreen(st: AppState) {
             if (boards.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     boards.forEach { b ->
-                        val on = b.id == boardId
-                        Box(
-                            Modifier.height(36.dp)
-                                .tvClickable(RoundedCornerShape(50)) { boardId = b.id }
-                                .background(if (on) c.inverse else c.chip)
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(b.name, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                                color = if (on) c.inverseFg else c.chipFg)
-                        }
+                        TvChip(b.name, selected = b.id == boardId, height = 36.dp, fontSize = 14.sp, horizontalPadding = 14.dp) { boardId = b.id }
                     }
                 }
             }
@@ -119,14 +111,17 @@ fun RankScreen(st: AppState) {
 private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
     val c = LocalTvColors.current
     val shape = RoundedCornerShape(14.dp)
+    val f = tvFocus(shape, onClick)
     Row(
-        Modifier.fillMaxWidth().tvClickable(shape, onClick).background(c.surface2)
+        Modifier.fillMaxWidth().then(f.modifier).background(if (f.focused) com.bobvane.hongguotv.ui.FocusYellow else c.surface2)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val ink = if (f.focused) com.bobvane.hongguotv.ui.FocusInk else c.text
+        val ink2 = if (f.focused) com.bobvane.hongguotv.ui.FocusInk else c.text2
         Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) {
             Text("${item.position.takeIf { it > 0 } ?: (idx + 1)}", fontSize = 24.sp, fontWeight = FontWeight.Black,
-                color = if (idx < 3) c.text else c.text3)
+                color = if (idx < 3) ink else if (f.focused) ink else c.text3)
         }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.size(48.dp, 66.dp).background(c.bg2, RoundedCornerShape(8.dp))) {
@@ -135,7 +130,7 @@ private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title.ifBlank { "—" }, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = c.text,
+            Text(item.title.ifBlank { "—" }, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
             Text(
@@ -144,7 +139,7 @@ private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
                     if (item.episodeCount > 0) "全 ${item.episodeCount} 集" else null,
                     item.actor.takeIf { it.isNotBlank() }
                 ).joinToString(" · ").ifBlank { " " },
-                fontSize = 13.sp, color = c.text2, fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp, color = ink2, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }

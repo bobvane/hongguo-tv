@@ -22,7 +22,7 @@ val LightColors = TvColors(
     text = Color(0xFF111318), text2 = Color(0xFF5A6070), text3 = Color(0xFF9AA0AC),
     chip = Color(0x0F111318), chipFg = Color(0xFF2B2F38),
     inverse = Color(0xFF111318), inverseFg = Color(0xFFFFFFFF),
-    line = Color(0x1A111318), ring = Color(0xFF111318), gold = Color(0xFFB8860B), accent = Color(0xFFE5484D),
+    line = Color(0x1A111318), ring = Color(0xFFE5192B), gold = Color(0xFFB8860B), accent = Color(0xFFE5484D),
     scrim = Color(0xE6FFFFFF)
 )
 
@@ -31,8 +31,18 @@ val GrayColors = TvColors(
     text = Color(0xFF101114), text2 = Color(0xFF434853), text3 = Color(0xFF777D8C),
     chip = Color(0x17111318), chipFg = Color(0xFF252932),
     inverse = Color(0xFF111318), inverseFg = Color(0xFFFFFFFF),
-    line = Color(0x2B111318), ring = Color(0xFF111318), gold = Color(0xFF8A6508), accent = Color(0xFFD23A3F),
+    line = Color(0x2B111318), ring = Color(0xFFE5192B), gold = Color(0xFF8A6508), accent = Color(0xFFD23A3F),
     scrim = Color(0xE6D5D5DA)
+)
+
+/** 播放页专用暗色 palette：焦点环用琥珀黄，在黑底/画面上最显眼。 */
+val DarkColors = TvColors(
+    bg = Color(0xFF000000), bg2 = Color(0xFF14171E), surface = Color(0xFF14171E), surface2 = Color(0xFF1E222B),
+    text = Color(0xFFFFFFFF), text2 = Color(0xFFD6D8DD), text3 = Color(0xFF9AA0AC),
+    chip = Color(0x40FFFFFF), chipFg = Color(0xFFFFFFFF),
+    inverse = Color(0xFFFFFFFF), inverseFg = Color(0xFF111318),
+    line = Color(0x33FFFFFF), ring = Color(0xFFFFD60A), gold = Color(0xFFFFC53D), accent = Color(0xFFFF4D4F),
+    scrim = Color(0xCC000000)
 )
 
 val LocalTvColors = staticCompositionLocalOf { LightColors }

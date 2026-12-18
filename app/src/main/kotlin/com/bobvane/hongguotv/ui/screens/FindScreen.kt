@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.PosterGrid
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
@@ -128,17 +129,10 @@ fun FindScreen(st: AppState) {
                 chips.chunked(7).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                         row.forEach { kw ->
-                            Box(
-                                Modifier.height(36.dp).tvClickable(RoundedCornerShape(50)) { runSearch(kw) }
-                                    .background(c.chip).padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    if (kw.length > 8) kw.take(8) + "…" else kw,
-                                    fontSize = 14.sp, color = c.chipFg, fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            TvChip(
+                                text = if (kw.length > 8) kw.take(8) + "…" else kw,
+                                height = 36.dp, fontSize = 14.sp, horizontalPadding = 14.dp
+                            ) { runSearch(kw) }
                         }
                     }
                 }
