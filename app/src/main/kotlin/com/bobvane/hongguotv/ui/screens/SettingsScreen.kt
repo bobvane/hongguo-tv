@@ -139,12 +139,18 @@ fun SettingsScreen(st: AppState) {
                         }
                     }
                     2 -> { // 账号与互动
-                        SettingCard("账号 · 扫码登录", "抖音扫码授权登录（已实测可用）；红果扫码不行。下一版接入。") {
+                        SettingCard(
+                            "账号 · 抖音扫码登录",
+                            if (com.bobvane.hongguotv.data.Prefs.loggedIn) "已登录：${com.bobvane.hongguotv.data.Prefs.userName}" else "用抖音 App 扫码授权，登录红果账号（云端收藏/追更/消息）"
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                ResBadge()
-                                Spacer(Modifier.width(8.dp))
-                                TvChip("抖音扫码登录", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
-                                    st.showToast("登录功能下一版接入（抖音扫码）")
+                                TvChip(
+                                    if (com.bobvane.hongguotv.data.Prefs.loggedIn) "账号与登录" else "抖音扫码登录",
+                                    height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp
+                                ) { st.go(com.bobvane.hongguotv.ui.Route.Login) }
+                                if (!com.bobvane.hongguotv.data.Prefs.loggedIn) {
+                                    Spacer(Modifier.width(8.dp))
+                                    ResBadge("新")
                                 }
                             }
                         }

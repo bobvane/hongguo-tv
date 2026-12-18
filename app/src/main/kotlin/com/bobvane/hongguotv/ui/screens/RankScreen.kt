@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +52,9 @@ import dev.openhongguo.RankContent
 import dev.openhongguo.RankItem
 import kotlinx.coroutines.launch
 
+private const val ACTOR_CONTENT = "ranklist_celebrity"
+private const val ACTOR_BOARD = "ranklist_series_actor"
+
 @Composable
 fun RankScreen(st: AppState) {
     val c = LocalTvColors.current
@@ -66,19 +70,21 @@ fun RankScreen(st: AppState) {
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
 
-    // 第一次：拿全部 content / board 结构 + 默认榜（request 不带 content/board）
     LaunchedEffect(retry) {
         if (contents.isNotEmpty()) return@LaunchedEffect
         err = null; loading = true
         runCatching { Repo.shortRank(null, null) }
             .onSuccess { r ->
-                contents = r.contents
-                val selC = r.contents.firstOrNull { it.selected } ?: r.contents.firstOrNull()
-                val selB = selC?.boards?.firstOrNull { it.selected } ?: selC?.boards?.firstOrNull()
+                val list = r.contents.toMutableList()
+                if (list.none { it.id == ACTOR_CONTENT }) {
+                    list.add(RankContent(id = ACTOR_CONTENT, name = "演员", boards = listOf(RankBoard(id = ACTOR_BOARD, name = "演员榜"))))
+                }
+                contents = list
+                val selC = list.firstOrNull { it.id == r.content } ?: list.firstOrNull { it.selected } ?: list.firstOrNull()
+                val selB = selC?.boards?.firstOrNull { it.id == r.board } ?: selC?.boards?.firstOrNull()
                 if (selC != null) {
                     contentId = selC.id
                     boardId = selB?.id
-                    itemLoadedFor = "${selC.id}|${selB?.id}"
                 }
                 items = r.items; cursor = r.cursor; hasMore = r.hasMore
             }
@@ -86,11 +92,9 @@ fun RankScreen(st: AppState) {
         loading = false
     }
 
-    // 切换分类/榜单 → 重新拉这一榜
     LaunchedEffect(contentId, boardId) {
         val cid = contentId ?: return@LaunchedEffect
         val bid = boardId ?: return@LaunchedEffect
-        if (contents.isEmpty()) return@LaunchedEffect
         if (items.isNotEmpty() && itemLoadedFor == "$cid|$bid") return@LaunchedEffect
         loading = true; err = null
         runCatching { Repo.shortRank(cid, bid) }
@@ -116,59 +120,99 @@ fun RankScreen(st: AppState) {
     }
 
     val boards: List<RankBoard> = contents.firstOrNull { it.id == contentId }?.boards ?: emptyList()
+    val isActor = contentId == ACTOR_CONTENT
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize()) {
         TopBar(st)
+        // 顶部：标题 + 内容分类 tabs（全部/系列剧/漫剧/真人剧/AI剧/演员）
         Row(
             Modifier.padding(horizontal = 43.dp).padding(top = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("排行榜", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
-            Spacer(Modifier.width(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.width(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 contents.forEach { ct ->
-                    TvChip(ct.name, selected = ct.id == contentId, height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                    TvChip(
+                        ct.name, selected = ct.id == contentId, height = 38.dp, fontSize = 15.sp,
+                        horizontalPadding = 16.dp, shape = RoundedCornerShape(10.dp)
+                    ) {
                         if (contentId != ct.id) {
                             contentId = ct.id
                             val bs = ct.boards
-                            boardId = bs.firstOrNull { it.id == boardId }?.id ?: bs.firstOrNull()?.id
+                            boardId = bs.firstOrNull()?.id
                         }
                     }
                 }
             }
         }
-        if (boards.isNotEmpty()) {
-            Row(
-                Modifier.padding(horizontal = 43.dp).padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Spacer(Modifier.height(12.dp))
+
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            // 左栏：榜单列表
+            Column(
+                Modifier.width(150.dp).fillMaxHeight().padding(start = 43.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 boards.forEach { b ->
-                    TvChip(b.name, selected = b.id == boardId, height = 34.dp, fontSize = 13.sp, horizontalPadding = 14.dp) {
-                        boardId = b.id
+                    val selected = b.id == boardId
+                    val f = tvFocus(RoundedCornerShape(10.dp)) { boardId = b.id }
+                    Box(
+                        Modifier.fillMaxWidth().then(f.modifier)
+                            .background(
+                                when {
+                                    f.focused -> FocusYellow
+                                    selected -> c.chip
+                                    else -> Color.Transparent
+                                }, RoundedCornerShape(10.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            b.name, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            color = when {
+                                f.focused -> FocusInk
+                                selected -> c.text
+                                else -> c.text2
+                            }
+                        )
                     }
                 }
             }
-        }
+            Spacer(Modifier.width(16.dp))
 
-        when {
-            err != null -> StateBox(err!!, error = true) { retry++ }
-            loading && items.isEmpty() -> StateBox("正在加载排行榜…")
-            items.isEmpty() -> StateBox("榜单暂无内容", onRetry = { retry++ })
-            else -> Column(Modifier.padding(horizontal = 43.dp).padding(top = 12.dp)) {
+            // 右栏：榜单标题 + 列表
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(end = 43.dp)) {
                 val boardName = boards.firstOrNull { it.id == boardId }?.name ?: "榜单"
-                Text("$boardName · 已加载 ${items.size} 条", fontSize = 13.sp, color = c.text3)
-                Spacer(Modifier.height(8.dp))
-                items.forEachIndexed { idx, item ->
-                    RankRow(idx, item) {
-                        if (item.seriesId.isNotBlank()) st.go(Route.Detail(item.seriesId, item.title))
-                    }
-                    Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(boardName, fontSize = 20.sp, fontWeight = FontWeight.Black, color = c.text)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        if (isActor) "按双周人气排序 · 演员榜" else "基于红果观看/互动以及个人兴趣排序",
+                        fontSize = 12.sp, color = c.text3
+                    )
                 }
-                if (hasMore) {
+                Spacer(Modifier.height(8.dp))
+                when {
+                    err != null -> StateBox(err!!, error = true) { retry++ }
+                    loading && items.isEmpty() -> StateBox("正在加载排行榜…")
+                    items.isEmpty() -> StateBox("榜单暂无内容", onRetry = { retry++ })
+                    isActor -> items.forEachIndexed { idx, item ->
+                        ActorRow(idx, item)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    else -> items.forEachIndexed { idx, item ->
+                        RankRow(idx, item) {
+                            if (item.seriesId.isNotBlank()) st.go(Route.Detail(item.seriesId, item.title))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+                if (hasMore && items.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     TvButton(if (more) "加载中…" else "加载更多", onClick = { if (!more) loadMore() }, height = 42.dp, fontSize = 15.sp)
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(20.dp))
             }
         }
     }
@@ -186,30 +230,22 @@ private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
     val ink2 = if (f.focused) FocusInk else c.text2
     Row(
         Modifier.fillMaxWidth().then(f.modifier).background(if (f.focused) FocusYellow else c.surface2, shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val pos = item.position.takeIf { it > 0 } ?: (idx + 1)
-        Box(Modifier.width(46.dp), contentAlignment = Alignment.Center) {
-            if (item.promoted) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (f.focused) FocusInk else c.accent)
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                ) { Text("推广", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold) }
-            } else if (pos <= 3) {
-                val medal = when (pos) {
-                    1 -> Color(0xFFF0A500); 2 -> Color(0xFF9AA3AE); else -> Color(0xFFC57B32)
+        Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "$pos", fontSize = 22.sp, fontWeight = FontWeight.Black,
+                color = when {
+                    f.focused -> FocusInk
+                    pos <= 3 -> c.accent
+                    else -> c.text3
                 }
-                Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(if (f.focused) FocusInk else medal),
-                    contentAlignment = Alignment.Center
-                ) { Text("$pos", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White) }
-            } else {
-                Text("$pos", fontSize = 20.sp, fontWeight = FontWeight.Black, color = ink2)
-            }
+            )
         }
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(60.dp, 82.dp).clip(RoundedCornerShape(9.dp)).background(c.bg2)) {
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(88.dp, 117.dp).clip(RoundedCornerShape(10.dp)).background(c.bg2)) {
             AsyncImage(
                 model = item.coverUrl, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -218,27 +254,25 @@ private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                item.title.ifBlank { "—" }, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = ink,
+                item.title.ifBlank { "—" }, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (item.score.isNotBlank()) {
-                    val hot = item.score.contains("热度") || item.score.contains("推荐")
-                    Text(
-                        item.score, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-                        color = if (f.focused) FocusInk else c.accent
-                    )
-                    Spacer(Modifier.width(10.dp))
-                }
                 Text(
                     listOfNotNull(
                         if (item.episodeCount > 0) "全 ${item.episodeCount} 集" else null,
-                        item.actor.takeIf { it.isNotBlank() }
+                        item.actor.takeIf { it.isNotBlank() }?.let { "主演 $it" }
                     ).joinToString(" · ").ifBlank { " " },
                     fontSize = 13.sp, color = ink2, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
+                if (item.score.isNotBlank()) {
+                    Text(
+                        item.score, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                        color = if (f.focused) FocusInk else c.accent, maxLines = 1
+                    )
+                }
             }
             if (item.details.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
@@ -250,5 +284,57 @@ private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         Text("详情 ›", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ink2)
+    }
+}
+
+@Composable
+private fun ActorRow(idx: Int, item: RankItem) {
+    val c = LocalTvColors.current
+    val shape = RoundedCornerShape(14.dp)
+    val f = tvFocus(shape) { }
+    val ink = if (f.focused) FocusInk else c.text
+    val ink2 = if (f.focused) FocusInk else c.text2
+    Row(
+        Modifier.fillMaxWidth().then(f.modifier).background(if (f.focused) FocusYellow else c.surface2, shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val pos = item.position.takeIf { it > 0 } ?: (idx + 1)
+        Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "$pos", fontSize = 22.sp, fontWeight = FontWeight.Black,
+                color = when {
+                    f.focused -> FocusInk
+                    pos <= 3 -> c.accent
+                    else -> c.text3
+                }
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(64.dp).clip(CircleShape).background(c.bg2)) {
+            AsyncImage(
+                model = item.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.actor.ifBlank { item.title }, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = ink, maxLines = 1)
+            if (item.details.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(item.details.joinToString(" · "), fontSize = 13.sp, color = ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (item.intro.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(item.intro, fontSize = 12.sp, color = ink2, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+            }
+        }
+        if (item.score.isNotBlank()) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "♥ " + item.score, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                color = if (f.focused) FocusInk else c.accent, maxLines = 1
+            )
+        }
     }
 }

@@ -14,6 +14,7 @@ sealed class Route {
     object New : Route()
     object Mine : Route()
     object Settings : Route()
+    object Login : Route()
     data class Detail(val seriesId: String, val title: String) : Route()
     data class Play(
         val seriesId: String, val title: String, val cover: String,
@@ -42,6 +43,7 @@ class AppState(ctx: Context) {
             "new" -> Route.New
             "mine" -> Route.Mine
             "settings" -> Route.Settings
+            "login" -> Route.Login
             else -> Route.Home
         }
     }

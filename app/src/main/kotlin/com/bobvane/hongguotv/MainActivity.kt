@@ -29,6 +29,7 @@ import com.bobvane.hongguotv.ui.TvTheme
 import com.bobvane.hongguotv.ui.screens.DetailScreen
 import com.bobvane.hongguotv.ui.screens.FindScreen
 import com.bobvane.hongguotv.ui.screens.HomeScreen
+import com.bobvane.hongguotv.ui.screens.LoginScreen
 import com.bobvane.hongguotv.ui.screens.MineScreen
 import com.bobvane.hongguotv.ui.screens.NewScreen
 import com.bobvane.hongguotv.ui.screens.PlayerScreen
@@ -39,8 +40,8 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Repo.init(applicationContext)
         Prefs.init(applicationContext)
+        Repo.init(applicationContext)
         setContent { App() }
     }
 }
@@ -61,6 +62,7 @@ fun App() {
                 Route.New -> NewScreen(st)
                 Route.Mine -> MineScreen(st)
                 Route.Settings -> SettingsScreen(st)
+                Route.Login -> LoginScreen(st)
                 is Route.Detail -> DetailScreen(st, r)
                 is Route.Play -> PlayerScreen(st, r)
             }

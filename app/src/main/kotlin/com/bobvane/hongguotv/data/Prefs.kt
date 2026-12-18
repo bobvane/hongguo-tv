@@ -24,6 +24,31 @@ object Prefs {
         sp = ctx.applicationContext.getSharedPreferences("hongguo_tv", Context.MODE_PRIVATE)
     }
 
+    // ---- 账号会话（抖音扫码登录后保存） ----
+    var sessionCookie: String
+        get() = sp.getString("session_cookie", "") ?: ""
+        set(v) { sp.edit().putString("session_cookie", v).apply() }
+
+    var userId: String
+        get() = sp.getString("user_id", "") ?: ""
+        set(v) { sp.edit().putString("user_id", v).apply() }
+
+    var userName: String
+        get() = sp.getString("user_name", "") ?: ""
+        set(v) { sp.edit().putString("user_name", v).apply() }
+
+    var userAvatar: String
+        get() = sp.getString("user_avatar", "") ?: ""
+        set(v) { sp.edit().putString("user_avatar", v).apply() }
+
+    var douyinName: String
+        get() = sp.getString("douyin_name", "") ?: ""
+        set(v) { sp.edit().putString("douyin_name", v).apply() }
+
+    val loggedIn: Boolean get() = sessionCookie.isNotBlank()
+
+    fun logout() { sp.edit().remove("session_cookie").remove("user_id").remove("user_name").remove("user_avatar").remove("douyin_name").apply() }
+
     var theme: String
         get() = sp.getString("theme", "light") ?: "light"
         set(v) { sp.edit().putString("theme", v).apply() }

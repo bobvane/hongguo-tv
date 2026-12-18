@@ -48,11 +48,13 @@ import dev.openhongguo.SeriesSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 筛选行展示顺序（跟参考客户端一致：体裁/受众/排序/时间 → 主题/设定/背景 → 类型/状态）。 */
+/** 筛选行展示顺序（与桌面客户端一致）：体裁单独做顶部 tab，其余按此顺序。 */
 private val ROW_ORDER = listOf(
-    "genre", "gender", "sort", "online_time", "update_status",
-    "category_dim_theme", "category_dim_role", "category_dim_epoch", "content_type"
+    "category_dim_art_style", "category_dim_theme", "category_dim_role", "category_dim_epoch",
+    "sort", "gender", "creation_status", "update_status", "online_time", "content_type"
 )
+
+private fun rowLabel(name: String): String = name.removePrefix("全部")
 
 /** 把一行选项按可用宽度贪心折成多行（CJK 约 1 字 = 13dp）。 */
 private fun wrapOptions(opts: List<FilterOption>, maxWidthDp: Float = 1760f): List<List<FilterOption>> {
@@ -86,7 +88,9 @@ fun FindScreen(st: AppState) {
 
     // ---- 筛选 ----
     var rows by remember { mutableStateOf<List<FilterRow>>(emptyList()) }
+    var genre by remember { mutableStateOf("") }
     var sel by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     var fItems by remember { mutableStateOf<List<SeriesSummary>>(emptyList()) }
     var fCursor by remember { mutableStateOf<String?>(null) }
     var fHasMore by remember { mutableStateOf(false) }
@@ -94,15 +98,21 @@ fun FindScreen(st: AppState) {
     var fMore by remember { mutableStateOf(false) }
     var fErr by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        runCatching { Repo.hotSearch() }.onSuccess { hot = it }
-        runCatching { Repo.shortFilterPanel() }.onSuccess { rows = it }
+    LaunchedEffect(mode) {
+        if (mode == 0) runCatching { Repo.hotSearch() }.onSuccess { hot = it }
+        if (mode == 1 && rows.isEmpty()) runCatching { Repo.shortFilterPanel(genre) }.onSuccess { rows = it }
     }
 
-    // 筛选条件变化 → 自动重查（防抖 220ms，避免连点发多次）
+    // 体裁 tab 变了 → 重新拉该体裁的筛选面板
+    LaunchedEffect(genre) {
+        if (mode != 1) return@LaunchedEffect
+        runCatching { Repo.shortFilterPanel(genre) }.onSuccess { rows = it; expanded = emptySet() }
+    }
+
+    // 条件变化 → 自动重查（防抖）
     LaunchedEffect(mode, sel) {
         if (mode != 1) return@LaunchedEffect
-        delay(220)
+        delay(200)
         fLoading = true; fErr = null
         val q = if (sel.isEmpty()) null else sel.mapValues { listOf(it.value) }
         runCatching { Repo.shortFilter(q, null) }
@@ -188,7 +198,9 @@ fun FindScreen(st: AppState) {
                     fontSize = 13.sp, color = c.text3
                 )
                 Spacer(Modifier.width(10.dp))
-                TvChip("清空条件", height = 36.dp, fontSize = 13.sp, horizontalPadding = 14.dp) { sel = emptyMap() }
+                TvChip("清空条件", height = 36.dp, fontSize = 13.sp, horizontalPadding = 14.dp) {
+                    sel = emptyMap(); expanded = emptySet()
+                }
             }
         }
 
@@ -239,27 +251,65 @@ fun FindScreen(st: AppState) {
             }
         } else {
             // ---------------- 筛选 ----------------
-            val ordered = ROW_ORDER.mapNotNull { k -> rows.firstOrNull { it.key == k } } +
-                rows.filter { it.key !in ROW_ORDER }
-            Column(Modifier.padding(horizontal = 43.dp).padding(top = 12.dp)) {
+            val genreRow = rows.firstOrNull { it.key == "genre" }
+            val otherRows = rows.filter { it.key != "genre" }.sortedWith(
+                compareBy({ ROW_ORDER.indexOf(it.key).let { i -> if (i < 0) 99 else i } }, { it.key })
+            )
+
+            if (genreRow != null) {
+                Row(
+                    Modifier.padding(horizontal = 43.dp).padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("体裁", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = c.text2, modifier = Modifier.width(78.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvChip("全部", selected = genre.isEmpty(), height = 36.dp, fontSize = 14.sp, horizontalPadding = 18.dp) {
+                            if (genre.isNotEmpty()) { genre = ""; sel = sel - "genre" }
+                        }
+                        genreRow.options.forEach { opt ->
+                            TvChip(opt.name, selected = genre == opt.value, height = 36.dp, fontSize = 14.sp, horizontalPadding = 18.dp) {
+                                if (genre != opt.value) {
+                                    genre = opt.value
+                                    sel = (sel - "category_dim_theme" - "category_dim_role" - "category_dim_epoch" - "category_dim_art_style") + ("genre" to opt.value)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(Modifier.padding(horizontal = 43.dp).padding(top = 10.dp)) {
                 if (rows.isEmpty()) {
                     Text("正在加载筛选项…", fontSize = 14.sp, color = c.text3)
                 }
-                ordered.forEach { row ->
+                otherRows.forEach { row ->
+                    val cur = sel[row.key]
+                    val showAll = row.key in expanded
+                    val shown = if (showAll) row.options else row.options.take(12)
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                         Text(
-                            row.name, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = c.text2,
+                            rowLabel(row.name), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = c.text2,
                             modifier = Modifier.width(78.dp).padding(top = 7.dp)
                         )
                         Column {
-                            wrapOptions(row.options).forEach { line ->
+                            val allOpts: List<FilterOption> = listOf(FilterOption(name = "全部", value = "")) + shown
+                            wrapOptions(allOpts).forEachIndexed { lineIdx, line ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                                     line.forEach { opt ->
-                                        val on = sel[row.key] == opt.value
-                                        TvChip(
-                                            opt.name, selected = on, height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp
-                                        ) {
-                                            sel = if (on) sel - row.key else sel + (row.key to opt.value)
+                                        val isAll = opt.value == "" && opt.name == "全部"
+                                        val on = if (isAll) cur == null else cur == opt.value
+                                        TvChip(opt.name, selected = on, height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp) {
+                                            sel = if (isAll || on) sel - row.key else sel + (row.key to opt.value)
+                                        }
+                                    }
+                                    if (lineIdx == wrapOptions(allOpts).lastIndex) {
+                                        if (row.options.size > 12) {
+                                            TvChip(
+                                                if (showAll) "收起" else "更多 ${row.options.size}",
+                                                height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp
+                                            ) {
+                                                expanded = if (showAll) expanded - row.key else expanded + row.key
+                                            }
                                         }
                                     }
                                 }

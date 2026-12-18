@@ -58,6 +58,8 @@ data class ClientOptions(
     val signerUrl: String? = null,
     /** 签名服务的 token，服务端设置了 SIGNER_TOKEN 时才需要。 */
     val signerToken: String? = null,
+    /** 登录后的 Cookie 头（"k=v; k2=v2"）；为空表示匿名。 */
+    val sessionCookie: String? = null,
 ) {
     internal fun toJson(): JSONObject = JSONObject().apply {
         put("apiOrigin", apiOrigin)
@@ -68,6 +70,7 @@ data class ClientOptions(
         put("device", device?.toJson())
         put("signerUrl", signerUrl)
         put("signerToken", signerToken)
+        put("sessionCookie", sessionCookie)
     }
 }
 
@@ -211,6 +214,58 @@ class OpenhongguoClient internal constructor(private val engine: Engine) {
         )
     }
 
+    // ---- 抖音扫码登录 & 账号接口（fork 扩展） ----
+
+    suspend fun dyQrStart(): LoginQr {
+        val o = call("dyQrStart").asObject()
+        return LoginQr(o.optString("token"), o.optString("state"), o.optString("pngBase64"))
+    }
+
+    suspend fun dyQrPoll(token: String, state: String): LoginPoll {
+        val o = call("dyQrPoll", token, state).asObject()
+        return LoginPoll(o.optString("status"), o.optString("code"), o.optString("description"))
+    }
+
+    suspend fun dyBind(code: String, state: String): LoginResult {
+        val o = call("dyBind", code, state).asObject()
+        return LoginResult(
+            cookieStr = o.optString("cookieStr"),
+            userId = o.optString("userId"),
+            userName = o.optString("userName"),
+            avatar = o.optString("avatar"),
+            douyinName = o.optString("douyinName"),
+            mobileMask = o.optString("mobileMask"),
+        )
+    }
+
+    suspend fun userInfo(): JSONObject = call("userInfo").asObject()
+
+    suspend fun favoriteSeries(): List<SeriesSummary> {
+        val arr = call("favoriteSeries") as? JSONArray ?: return emptyList()
+        val out = ArrayList<SeriesSummary>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(SeriesSummary.fromJson(o))
+        }
+        return out
+    }
+
+    suspend fun subscribeList(): List<SubscribeItem> {
+        val arr = call("subscribeList") as? JSONArray ?: return emptyList()
+        val out = ArrayList<SubscribeItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(SubscribeItem(
+                itemId = o.optString("itemId"), name = o.optString("name"),
+                desc = o.optString("desc"), online = o.optBoolean("online"),
+                cover = o.optString("cover"),
+            ))
+        }
+        return out
+    }
+
+    suspend fun msgCount(): Int = (call("msgCount") as? Number)?.toInt() ?: 0
+
     /** 丢弃当前匿名设备，下次请求时重新注册。 */
     suspend fun resetDevice() {
         call("resetDevice")
@@ -252,3 +307,29 @@ class OpenhongguoClient internal constructor(private val engine: Engine) {
         return env.opt("result")
     }
 }
+
+
+/** 抖音扫码登录二维码。 */
+data class LoginQr(val token: String = "", val state: String = "", val pngBase64: String = "")
+
+/** 扫码轮询结果：new / scanned / confirmed / expired。 */
+data class LoginPoll(val status: String = "", val code: String = "", val description: String = "")
+
+/** 扫码授权成功后换到的红果登录态。 */
+data class LoginResult(
+    val cookieStr: String = "",
+    val userId: String = "",
+    val userName: String = "",
+    val avatar: String = "",
+    val douyinName: String = "",
+    val mobileMask: String = "",
+)
+
+/** 追更/预约条目。 */
+data class SubscribeItem(
+    val itemId: String = "",
+    val name: String = "",
+    val desc: String = "",
+    val online: Boolean = false,
+    val cover: String = "",
+)

@@ -1,85 +1,230 @@
 package com.bobvane.hongguotv.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.Log
+import dev.openhongguo.Album
 import dev.openhongguo.ClientOptions
-import dev.openhongguo.OpenhongguoClient
-import dev.openhongguo.PlaybackResult
-import dev.openhongguo.Playback
-import dev.openhongguo.Page
-import dev.openhongguo.SeriesSummary
+import dev.openhongguo.DiscoverOptions
 import dev.openhongguo.Episode
-import dev.openhongguo.Series
-import dev.openhongguo.Ranking
-import dev.openhongguo.ShortRanking
-import dev.openhongguo.ShortRankQuery
-import dev.openhongguo.RankList
+import dev.openhongguo.FilterRow
+import dev.openhongguo.HotSearch
+import dev.openhongguo.LoginPoll
+import dev.openhongguo.LoginQr
+import dev.openhongguo.LoginResult
 import dev.openhongguo.NewReleasePage
 import dev.openhongguo.NewReleaseQuery
-import dev.openhongguo.HotSearch
-import dev.openhongguo.Album
+import dev.openhongguo.OpenhongguoClient
+import dev.openhongguo.Page
+import dev.openhongguo.PlaybackResult
+import dev.openhongguo.Recommend
+import dev.openhongguo.SearchOptions
+import dev.openhongguo.Series
+import dev.openhongguo.SeriesSummary
+import dev.openhongguo.ShortFilterPage
+import dev.openhongguo.ShortFilterQuery
+import dev.openhongguo.ShortRankQuery
+import dev.openhongguo.ShortRanking
+import dev.openhongguo.SubscribeItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** 协议门面：只暴露 UI 需要的调用；实现走 openhongguo（v0.4.1 + PR30 补丁，见 docs/SIGNING.md）。 */
+/**
+ * 协议门面：只暴露 UI 需要的调用；实现走 openhongguo（v0.4.1 + fork 补丁，见 docs/SIGNING.md）。
+ * 所有读接口都走本地缓存（Cache）：打开 App 秒开、断网用旧数据兜底；TTL 过了下次再刷新。
+ */
 object Repo {
     @Volatile private var client: OpenhongguoClient? = null
+    @Volatile private var builtCookie: String? = null
+    private var appCtx: Context? = null
 
     fun init(ctx: Context) {
-        if (client != null) return
+        appCtx = ctx.applicationContext
+        Cache.init(ctx)
+        ensureClient()
+    }
+
+    /** 登录/退出后调用：按当前 Prefs.sessionCookie 重建客户端。 */
+    fun sessionChanged() = synchronized(this) { client = null; ensureClient() }
+
+    private fun ensureClient(): OpenhongguoClient {
+        val ctx = appCtx ?: error("Repo 未初始化")
+        val cookie = Prefs.sessionCookie
+        val cur = client
+        if (cur != null && builtCookie == cookie) return cur
         synchronized(this) {
-            if (client == null) {
-                client = OpenhongguoClient.create(
-                    ctx.applicationContext,
-                    ClientOptions(
-                        retryAttempts = 2,
-                        deviceResets = 2,
-                        logger = { Log.d("ohg", it) }
-                    )
+            val c2 = client
+            if (c2 != null && builtCookie == cookie) return c2
+            val c = OpenhongguoClient.create(
+                ctx,
+                ClientOptions(
+                    retryAttempts = 2,
+                    deviceResets = 2,
+                    sessionCookie = cookie.takeIf { it.isNotBlank() },
+                    logger = { Log.d("ohg", it) }
                 )
-            }
+            )
+            client = c
+            builtCookie = cookie
+            return c
         }
     }
 
-    private fun c(): OpenhongguoClient = client ?: error("Repo 未初始化")
+    private fun c(): OpenhongguoClient = ensureClient()
 
-    suspend fun discover(channel: String? = null, cursor: String? = null): Page<SeriesSummary> =
-        io { c().discover(dev.openhongguo.DiscoverOptions(cursor = cursor, channel = channel)) }
+    // ---------------- 缓存 ----------------
+
+    private suspend fun <T> cached(
+        key: String,
+        ttlMs: Long,
+        toJson: (T) -> String,
+        fromJson: (String) -> T,
+        fetch: suspend () -> T
+    ): T {
+        Cache.get(key, ttlMs)?.let { txt -> runCatching { return fromJson(txt) } }
+        val stale = Cache.getStale(key)
+        return try {
+            val v = fetch()
+            runCatching { Cache.put(key, toJson(v)) }
+            v
+        } catch (e: Exception) {
+            if (stale != null) {
+                val old = runCatching { fromJson(stale) }.getOrNull()
+                if (old != null) return old
+            }
+            throw e
+        }
+    }
+
+    private fun pageToJson(p: Page<SeriesSummary>): String {
+        val o = JSONObject()
+        val arr = JSONArray()
+        p.items.forEach { arr.put(it.toJson()) }
+        o.put("items", arr)
+        o.put("cursor", p.cursor)
+        o.put("has_more", p.hasMore)
+        return o.toString()
+    }
+
+    private fun pageFromJson(s: String): Page<SeriesSummary> {
+        val o = JSONObject(s)
+        val arr = o.optJSONArray("items") ?: JSONArray()
+        val items = ArrayList<SeriesSummary>(arr.length())
+        for (i in 0 until arr.length()) {
+            arr.optJSONObject(i)?.let { items.add(SeriesSummary.fromJson(it)) }
+        }
+        return Page(items = items, cursor = o.optString("cursor"), hasMore = o.optBoolean("has_more"))
+    }
+
+    // ---------------- 读接口（带缓存） ----------------
+
+    suspend fun discover(channel: String? = null, cursor: String? = null): Page<SeriesSummary> {
+        if (!cursor.isNullOrBlank()) return io { c().discover(DiscoverOptions(cursor = cursor, channel = channel)) }
+        return cached(
+            "discover_${channel ?: "all"}", 10 * 60_000L,
+            { pageToJson(it) }, { pageFromJson(it) }
+        ) { io { c().discover(DiscoverOptions(channel = channel)) } }
+    }
 
     suspend fun search(q: String, cursor: String? = null): Page<SeriesSummary> =
-        io { c().search(q, dev.openhongguo.SearchOptions(cursor = cursor)) }
+        cached(
+            "search_${q}_${cursor.orEmpty()}", 5 * 60_000L,
+            { pageToJson(it) }, { pageFromJson(it) }
+        ) { io { c().search(q, SearchOptions(cursor = cursor)) } }
 
-    suspend fun hotSearch(): HotSearch = io { c().hotSearch() }
+    suspend fun hotSearch(): HotSearch =
+        cached("hotsearch", 30 * 60_000L, { it.toJson().toString() }, { HotSearch.fromJson(JSONObject(it)) }) {
+            io { c().hotSearch() }
+        }
 
     suspend fun shortRank(content: String? = null, board: String? = null, cursor: String? = null): ShortRanking =
-        io { c().shortRank(ShortRankQuery(content = content, board = board, cursor = cursor)) }
+        cached(
+            "rank_${content.orEmpty()}_${board.orEmpty()}_${cursor.orEmpty()}", 10 * 60_000L,
+            { it.toJson().toString() }, { ShortRanking.fromJson(JSONObject(it)) }
+        ) { io { c().shortRank(ShortRankQuery(content = content, board = board, cursor = cursor)) } }
+
+    suspend fun shortFilterPanel(genre: String = ""): List<FilterRow> =
+        cached(
+            "filterpanel_${genre.ifBlank { "all" }}", 6 * 3600_000L,
+            { rows -> JSONArray(rows.map { it.toJson() }).toString() },
+            { s -> val a = JSONArray(s); (0 until a.length()).map { FilterRow.fromJson(a.getJSONObject(it)) } }
+        ) { io { c().shortFilterPanel(genre) } }
+
+    suspend fun shortFilter(selections: Map<String, List<String>>?, cursor: String? = null): ShortFilterPage {
+        val selKey = selections?.toSortedMap()?.entries?.joinToString("&") { (k, v) -> "$k:${v.sorted().joinToString(",")}" }
+            ?: "default"
+        return cached(
+            "filter_${selKey}_${cursor.orEmpty()}", 10 * 60_000L,
+            { it.toJson().toString() }, { ShortFilterPage.fromJson(JSONObject(it)) }
+        ) { io { c().shortFilter(ShortFilterQuery(selections = selections, cursor = cursor)) } }
+    }
 
     suspend fun newReleases(date: String? = null): NewReleasePage =
-        io { c().newReleases(NewReleaseQuery(date = date)) }
+        cached(
+            "new_${date.orEmpty()}", 30 * 60_000L,
+            { it.toJson().toString() }, { NewReleasePage.fromJson(JSONObject(it)) }
+        ) { io { c().newReleases(NewReleaseQuery(date = date)) } }
 
-    /** 短剧筛选面板（分组：体裁/主题/设定/背景/排序/类型/状态/受众/时间）。 */
-    suspend fun shortFilterPanel(genre: String = ""): List<dev.openhongguo.FilterRow> =
-        io { c().shortFilterPanel(genre) }
+    suspend fun getSeries(id: String): Series =
+        cached("series_$id", 20 * 60_000L, { it.toJson().toString() }, { Series.fromJson(JSONObject(it)) }) {
+            io { c().getSeries(id) }
+        }
 
-    /** 按筛选条件列出短剧（selections: 分组 key → 选中的选项 value 列表）。 */
-    suspend fun shortFilter(selections: Map<String, List<String>>?, cursor: String? = null) =
-        io { c().shortFilter(dev.openhongguo.ShortFilterQuery(selections = selections, cursor = cursor)) }
-
-    suspend fun getSeries(id: String): Series = io { c().getSeries(id) }
-
-    suspend fun listEpisodes(seriesId: String): List<Episode> = io { c().listEpisodes(seriesId).items }
+    suspend fun listEpisodes(seriesId: String): List<Episode> =
+        cached(
+            "eps_$seriesId", 30 * 60_000L,
+            { eps -> JSONArray(eps.map { it.toJson() }).toString() },
+            { s -> val a = JSONArray(s); (0 until a.length()).map { Episode.fromJson(a.getJSONObject(it)) } }
+        ) { io { c().listEpisodes(seriesId).items } }
 
     suspend fun resolvePlayback(episodeId: String): PlaybackResult = io { c().resolvePlayback(episodeId) }
 
     /** 多季合集：返回该剧的季列表（单季剧时 seasons 只有一项）。 */
-    suspend fun seasons(seriesId: String): Album = io { c().seasons(seriesId) }
+    suspend fun seasons(seriesId: String): Album =
+        cached("seasons_$seriesId", 6 * 3600_000L, { it.toJson().toString() }, { Album.fromJson(JSONObject(it)) }) {
+            io { c().seasons(seriesId) }
+        }
 
-    /** 相关推荐（详情页底部）。 */
-    suspend fun seriesRecommend(seriesId: String): dev.openhongguo.Recommend =
-        io { c().seriesRecommend(seriesId) }
+    suspend fun seriesRecommend(seriesId: String): Recommend =
+        cached("rec_$seriesId", 30 * 60_000L, { it.toJson().toString() }, { Recommend.fromJson(JSONObject(it)) }) {
+            io { c().seriesRecommend(seriesId) }
+        }
 
     suspend fun resetDevice() = io { c().resetDevice() }
+
+    // ---------------- 登录（抖音扫码） ----------------
+
+    suspend fun loginQrStart(): LoginQr = io { c().dyQrStart() }
+
+    suspend fun loginPoll(token: String, state: String): LoginPoll = io { c().dyQrPoll(token, state) }
+
+    suspend fun loginBind(code: String, state: String): LoginResult = io { c().dyBind(code, state) }
+
+    /** 保存会话并切换客户端（之后账号接口带 cookie）。 */
+    fun saveSession(r: LoginResult) {
+        Prefs.sessionCookie = r.cookieStr
+        Prefs.userId = r.userId
+        Prefs.userName = r.userName
+        Prefs.userAvatar = r.avatar
+        Prefs.douyinName = r.douyinName
+        sessionChanged()
+    }
+
+    fun logout() {
+        Prefs.logout()
+        sessionChanged()
+    }
+
+    // ---------------- 账号接口（登录后） ----------------
+
+    suspend fun userInfo(): JSONObject = io { c().userInfo() }
+
+    suspend fun favoriteSeries(): List<SeriesSummary> = io { c().favoriteSeries() }
+
+    suspend fun subscribeList(): List<SubscribeItem> = io { c().subscribeList() }
+
+    suspend fun msgCount(): Int = io { c().msgCount() }
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 }
