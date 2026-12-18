@@ -183,9 +183,9 @@ fun Poster(
 }
 
 @Composable
-fun SectionHead(title: String, sub: String? = null, more: String? = null, onMore: (() -> Unit)? = null) {
+fun SectionHead(title: String, sub: String? = null, more: String? = null, onMore: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val c = LocalTvColors.current
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         Text(title, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
         if (sub != null) {
             Spacer(Modifier.width(10.dp))
@@ -203,10 +203,12 @@ fun PosterRow(title: String, sub: String?, items: List<SeriesSummary>, onOpen: (
     if (items.isEmpty()) return
     Column(Modifier.padding(horizontal = 43.dp)) {
         SectionHead(title, sub)
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            items(items.size) { i ->
-                val it = items[i]
-                Poster(it.coverUrl, it.title, onClick = { onOpen(it) }, badge = if (it.category.isNotEmpty()) it.category else null)
+        // 多行网格：竖着往下翻（不用遥控器横向平移）
+        items.chunked(7).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 13.dp)) {
+                row.forEach { it2 ->
+                    Poster(it2.coverUrl, it2.title, onClick = { onOpen(it2) }, badge = if (it2.category.isNotEmpty()) it2.category else null)
+                }
             }
         }
     }
@@ -299,5 +301,26 @@ fun PosterGrid(items: List<Pair<String, String>>, onClick: (Int) -> Unit, cols: 
                 }
             }
         }
+    }
+}
+
+/** 首页「继续观看」条：点一下回到上次看的那一集。 */
+@Composable
+fun ContinueCard(h: com.bobvane.hongguotv.data.Hist, onClick: () -> Unit) {
+    val c = LocalTvColors.current
+    Row(
+        Modifier.padding(horizontal = 43.dp).padding(top = 14.dp).fillMaxWidth().height(66.dp)
+            .background(c.surface2, RoundedCornerShape(16.dp))
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("继续观看", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text3)
+        Spacer(Modifier.width(14.dp))
+        Text(h.title, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = c.text,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text("第 ${h.epNumber} 集", fontSize = 14.sp, color = c.text2, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(14.dp))
+        TvButton("▶ 继续播放", onClick = onClick, primary = true, height = 40.dp, fontSize = 14.sp)
     }
 }

@@ -40,7 +40,7 @@ fun SettingsScreen(st: AppState) {
         ) {
             Text("设置", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
             Spacer(Modifier.width(12.dp))
-            Text("红果TV v${com.bobvane.hongguotv.BuildConfig.VERSION_NAME}", fontSize = 13.sp, color = c.text3)
+            Text("红果TV v${com.bobvane.hongguotv.BuildConfig.VERSION_NAME.removePrefix("v")}", fontSize = 13.sp, color = c.text3)
         }
 
         Column(Modifier.padding(horizontal = 43.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -63,7 +63,7 @@ fun SettingsScreen(st: AppState) {
             SettingRow("清晰度上限", "首版默认最高 1080p（后续可在播放页切换）") {
                 Text("1080p", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
             }
-            SettingRow("自动连播 / 断点续播", "播完自动下一集； reopen 从上次位置继续（S2 接入）") {
+            SettingRow("自动连播 / 断点续播", "播完自动下一集；重开 App 从上次位置继续") {
                 Text("开", fontSize = 15.sp, color = c.text2, fontWeight = FontWeight.Bold)
             }
             SettingRow("弹幕", "弹幕条/输入/开关（首版不开发）") { ResBadge() }

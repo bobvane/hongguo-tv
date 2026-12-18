@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
@@ -124,14 +125,20 @@ fun FindScreen(st: AppState) {
         if (chips.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 43.dp)) {
                 SectionHead("热搜", "点一下即可搜索")
-                chips.chunked(8).forEach { row ->
+                chips.chunked(7).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                         row.forEach { kw ->
                             Box(
                                 Modifier.height(36.dp).tvClickable(RoundedCornerShape(50)) { runSearch(kw) }
                                     .background(c.chip).padding(horizontal = 14.dp),
                                 contentAlignment = Alignment.Center
-                            ) { Text(kw, fontSize = 14.sp, color = c.chipFg, fontWeight = FontWeight.SemiBold) }
+                            ) {
+                                Text(
+                                    if (kw.length > 8) kw.take(8) + "…" else kw,
+                                    fontSize = 14.sp, color = c.chipFg, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

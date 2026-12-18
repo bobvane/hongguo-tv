@@ -61,6 +61,12 @@ object Prefs {
 
     fun clearHistory() { sp.edit().remove("history").apply() }
 
+    /** 断点续播：按分集 id 记播放位置（毫秒）。 */
+    fun pos(epId: String): Long = sp.getLong("pos_$epId", 0L)
+    fun savePos(epId: String, ms: Long) {
+        if (epId.isNotEmpty() && ms > 1500) sp.edit().putLong("pos_$epId", ms).apply()
+    }
+
     fun favorites(): List<Fav> {
         val raw = sp.getString("favorites", "[]") ?: "[]"
         return runCatching {

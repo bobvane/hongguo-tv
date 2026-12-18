@@ -51,7 +51,7 @@ poc/probe/                   签名链路探针（已跑通）
 |---|---|---|---|
 | S0 | 逆向/可行性、签名 PoC、设计稿 | `FEASIBILITY.md`、`SIGNING.md`、`mockup.html` | ✅ 已完成 |
 | **S1** | **工程骨架 + 协议接入 + CI 出包**：fork/patch openhongguo（`bobvane/openhongguo` 分支 `hongguo-tv-p30`，补丁 AAR 已入库 `app/libs/openhongguo-core.aar`）；Compose 主题 白/灰、D-pad 焦点、路由；首页/找剧/排行/新剧/详情/我的/设置 全部接真实数据；`release.yml`（tag→APK+Release）与 `probe.yml` | 模拟器（Android 9 x86_64）实测：首页真实封面/标题、详情 369 集、播放页自检 `resolvePlayback` 返回 5 档 360p–1080p bytevc1 + `cenc-aes-ctr` + contentKey；Release `v0.1.0` APK（arm64-v8a + armeabi-v7a）；截图 `analysis/s1-emulator-*.png` | ✅ 完成（真机待所有者装） |
-| S2 | 详情 + 播放：`ResolvePlayback` → CENC 解密 PoC（ffmpeg 本地验证）→ Media3 播放 1080p HEVC；选集、清晰度、倍速、自动连播、断点续播；本机历史 | 真机可完整看一集并连播下一集 | 待做 |
+| S2 | 详情 + 播放：`ResolvePlayback` → CENC 解密（自研 `CencDecryptor`：解析 moov/stsz/stsc/stco/senc，AES-CTR 按 sample 解密到本地缓存）→ Media3/ExoPlayer 播放 HEVC 1080p；竖屏 9:16 + 两侧剧照模糊底；选集面板、清晰度、倍速、±10s、上一集/下一集、自动连播、断点续播；收藏/评论/分享/下载/弹幕预留位；列表改多行网格 | 模拟器实测：1080p 真实剧集播放、选集、切换集数、首页「播放第1集」直达播放；`analysis/s2-emulator-*.png` | ✅ 完成（真机待装 v0.2.0） |
 | S3 | 找剧（筛选）/ 排行 / 新剧 / 我的（收藏·历史·点赞·预约）/ 设置；预留位占位 toast；缓存 | 对齐 `design/mockup.html` 全页面 | 待做 |
 | S4 | 真机验收、修 bug、v1.0.0 tag → Release；应用内检查更新；探针 workflow + 远端配置 | 所有者在 Z1000 Pro 实测通过 | 待做 |
 | 后续 | 扫码登录（Passport QR）、弹幕/评论、分享等（预留位转正）；备用 signer 服务 | 视接口状态与所有者需求 | 待定 |

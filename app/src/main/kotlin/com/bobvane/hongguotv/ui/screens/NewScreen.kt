@@ -4,14 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +53,7 @@ fun NewScreen(st: AppState) {
             .onFailure { err = it.message ?: it.toString() }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TopBar(st)
         Row(
             Modifier.padding(horizontal = 43.dp).padding(top = 2.dp),
@@ -88,14 +89,16 @@ fun NewScreen(st: AppState) {
             err != null -> StateBox(err!!, error = true) { retry++ }
             page == null -> StateBox("正在加载上新日历…")
             page!!.items.isEmpty() -> StateBox("这一天暂无上新")
-            else -> androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = PaddingValues(horizontal = 43.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(13.dp)
-            ) {
-                items(page!!.items.size) { i ->
-                    val n = page!!.items[i]
-                    NewCard(n) { st.go(Route.Detail(n.seriesId, n.title)) }
+            else -> {
+                // 多行网格：竖着往下翻
+                Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
+                    page!!.items.chunked(7).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 13.dp)) {
+                            row.forEach { n -> NewCard(n) { st.go(Route.Detail(n.seriesId, n.title)) } }
+                        }
+                    }
                 }
+                Spacer(Modifier.height(24.dp))
             }
         }
     }

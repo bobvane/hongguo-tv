@@ -15,8 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.bobvane.hongguotv.data.Hist
+import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.ContinueCard
 import com.bobvane.hongguotv.ui.HeroCard
 import com.bobvane.hongguotv.ui.PosterRow
 import com.bobvane.hongguotv.ui.Route
@@ -29,6 +32,9 @@ fun HomeScreen(st: AppState) {
     var items by remember { mutableStateOf<List<SeriesSummary>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    var hist by remember { mutableStateOf<Hist?>(null) }
+
+    LaunchedEffect(st.route) { hist = Prefs.history().firstOrNull() }
 
     LaunchedEffect(retry) {
         err = null
@@ -53,6 +59,11 @@ fun HomeScreen(st: AppState) {
                     onDetail = { st.go(Route.Detail(hero.id, hero.title)) },
                     onReserve = { st.showToast("预约（首版预留）") }
                 )
+                hist?.let { h ->
+                    ContinueCard(h) {
+                        st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
+                    }
+                }
                 PosterRow("热播精选", "来自红果推荐", list.drop(1).take(10)) {
                     st.go(Route.Detail(it.id, it.title))
                 }

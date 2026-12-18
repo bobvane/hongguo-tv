@@ -34,6 +34,7 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.Poster
 import com.bobvane.hongguotv.ui.PosterGrid
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
@@ -75,7 +76,7 @@ fun MineScreen(st: AppState) {
             }
         }
 
-        SectionHead("本机收藏", if (favs.isEmpty()) null else "${favs.size} 部")
+        SectionHead("本机收藏", if (favs.isEmpty()) null else "${favs.size} 部", modifier = Modifier.padding(horizontal = 43.dp))
         if (favs.isEmpty()) {
             Box(Modifier.padding(horizontal = 43.dp).padding(vertical = 6.dp)) {
                 Text("还没有收藏。在详情页点「收藏」会出现在这里。", fontSize = 14.sp, color = c.text3)
@@ -86,28 +87,19 @@ fun MineScreen(st: AppState) {
             })
         }
 
-        SectionHead("观看历史", if (hist.isEmpty()) null else "${hist.size} 条")
+        SectionHead("观看历史", if (hist.isEmpty()) null else "${hist.size} 条", modifier = Modifier.padding(horizontal = 43.dp))
         if (hist.isEmpty()) {
             Box(Modifier.padding(horizontal = 43.dp).padding(vertical = 6.dp)) {
                 Text("还没有观看记录。", fontSize = 14.sp, color = c.text3)
             }
         } else {
-            Column(Modifier.padding(horizontal = 43.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                hist.take(12).forEach { h ->
-                    Row(
-                        Modifier.fillMaxWidth().tvClickable(RoundedCornerShape(14.dp)) {
-                            st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
-                        }.background(c.surface2).padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.width(44.dp).height(58.dp).clip(RoundedCornerShape(6.dp)).background(c.bg2)) {
-                            AsyncImage(model = h.cover, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize())
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(h.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1)
-                            Text("第 ${h.epNumber} 集", fontSize = 13.sp, color = c.text2)
+            Column(Modifier.padding(horizontal = 43.dp)) {
+                hist.take(28).chunked(7).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 13.dp)) {
+                        row.forEach { h ->
+                            Poster(h.cover, h.title, onClick = {
+                                st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
+                            }, badge = "第 ${h.epNumber} 集")
                         }
                     }
                 }
