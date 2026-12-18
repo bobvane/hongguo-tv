@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>红果TV 遥控焦点配色方案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1440px; background: #1b1d22; font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif; color: #fff; }
+  #stage { width: 1440px; height: 560px; padding: 20px 26px; display: none; }
+  #stage.on { display: block; }
+  .title { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; }
+  .title h1 { font-size: 26px; font-weight: 900; letter-spacing: .5px; }
+  .title span { font-size: 15px; color: #b9bec9; }
+  .cols { display: flex; gap: 20px; }
+  .panel { flex: 1; height: 452px; border-radius: 20px; padding: 18px 20px; position: relative; overflow: hidden; }
+  .panel.light { background: #ffffff; color: #111318; }
+  .panel.dark { background: #0b0c0f; color: #fff; }
+  .ptag { position: absolute; right: 16px; top: 12px; font-size: 12px; font-weight: 700; opacity: .55; }
+  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; flex-wrap: nowrap; overflow: hidden; }
+  .rowlabel { font-size: 12px; opacity: .55; margin-bottom: 6px; font-weight: 700; }
+
+  /* ===== 基础组件（颜色/焦点样式由 scheme class 覆盖） ===== */
+  .chip { height: 40px; padding: 0 18px; border-radius: 99px; display: flex; align-items: center; font-size: 17px; font-weight: 700; background: var(--chip-bg); color: var(--chip-fg); white-space: nowrap; flex: 0 0 auto; }
+  .btn { height: 44px; padding: 0 20px; border-radius: 99px; display: flex; align-items: center; font-size: 16px; font-weight: 700; background: var(--btn-bg); color: var(--btn-fg); white-space: nowrap; flex: 0 0 auto; }
+  .btn.primary { background: var(--btnp-bg); color: var(--btnp-fg); }
+  .poster { width: 128px; height: 168px; border-radius: 12px; background: linear-gradient(160deg, var(--poster-a), var(--poster-b)); position: relative; display: flex; align-items: flex-end; padding: 10px; font-size: 13px; font-weight: 700; color: #fff; }
+  .poster::after { content: ""; position: absolute; inset: 0; border-radius: 12px; background: linear-gradient(180deg, transparent 45%, rgba(10,10,14,.75)); }
+  .poster b { position: relative; z-index: 1; }
+
+  /* 焦点态：统一 class，具体由 scheme 决定 */
+  .f { position: relative; z-index: 2; }
+  .scheme .f { transform: scale(var(--f-scale)); box-shadow: var(--f-shadow); outline: var(--f-ring-w) solid var(--f-ring); outline-offset: var(--f-ring-off); background: var(--f-bg) !important; color: var(--f-fg) !important; border: var(--f-border-w) solid var(--f-border) ; }
+  .scheme .f.poster { background: linear-gradient(160deg, var(--poster-a), var(--poster-b)) !important; color: #fff !important; outline-width: 4px !important; }
+  .scheme .f.poster b { color: #fff; }
+  .scheme .f.poster::before { content: ""; position: absolute; inset: 0; border-radius: 12px; background: var(--poster-overlay, var(--f-overlay, transparent)); z-index: 0; }
+
+  /* 暗色面板（播放器）元素 */
+  .dark .chip { background: rgba(255,255,255,.16); color: #fff; height: 34px; padding: 0 9px; font-size: 13px; }
+  .dark .btn { background: rgba(255,255,255,.24); color: #fff; }
+  .dark .btn.primary { background: #fff; color: #111318; }
+  .dark .ep { width: 58px; height: 40px; border-radius: 9px; background: rgba(255,255,255,.16); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+  .dark .ep.cur { background: #fff; color: #111318; }
+  .dark .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.3); margin: 8px 0 14px; position: relative; }
+  .dark .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 32%; border-radius: 3px; background: #fff; }
+  .dark .art { height: 130px; border-radius: 14px; background: linear-gradient(120deg, #3b2d22, #1a1d24 60%, #2a2f3a); margin-bottom: 12px; position: relative; overflow: hidden; }
+  .dark .art span { position: absolute; left: 12px; top: 10px; font-size: 13px; font-weight: 700; opacity: .8; }
+  .light .art { height: 0; display: none; }
+
+  /* ===== 方案参数 ===== */
+  /* A 红果红描边环 */
+  .sA { --chip-bg:#f1f1f4; --chip-fg:#2b2f38; --btn-bg:#f1f1f4; --btn-fg:#111318; --btnp-bg:#111318; --btnp-fg:#fff; --poster-a:#c9a06a; --poster-b:#5b3a2a;
+        --f-bg: transparent; --f-fg: inherit; --f-ring:#E5192B; --f-ring-w:4px; --f-ring-off:1px; --f-scale:1.06; --f-shadow:0 10px 26px rgba(229,25,43,.35); --f-border-w:0px; --f-border:transparent; --f-overlay: transparent;  --poster-overlay:rgba(229,25,43,.22); }
+  .sA.dark { --chip-bg:rgba(255,255,255,.16); --chip-fg:#fff; --btn-bg:rgba(255,255,255,.24); --btn-fg:#fff; --btnp-bg:#fff; --btnp-fg:#111318;
+        --f-bg: transparent; --f-fg: #fff; --f-ring:#E5192B; --f-ring-w:4px; --f-ring-off:1px; --f-scale:1.06; --f-shadow:0 10px 26px rgba(229,25,43,.55); --f-border-w:0px; --f-border:transparent; --f-overlay: transparent; }
+  .sA .f.btn.primary { background: #fff !important; color:#111318 !important; }
+
+  /* B 琥珀黄反色块 */
+  .sB { --chip-bg:#f1f1f4; --chip-fg:#2b2f38; --btn-bg:#f1f1f4; --btn-fg:#111318; --btnp-bg:#111318; --btnp-fg:#fff; --poster-a:#8fb3d9; --poster-b:#2f4257;
+        --f-bg:#FFD60A; --f-fg:#111318; --f-ring:#111318; --f-ring-w:2px; --f-ring-off:0px; --f-scale:1.07; --f-shadow:0 12px 26px rgba(0,0,0,.28); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(255,214,10,.0);  --poster-overlay:rgba(255,214,10,.55); }
+  .sB.dark { --chip-bg:rgba(255,255,255,.16); --chip-fg:#fff; --btn-bg:rgba(255,255,255,.24); --btn-fg:#fff; --btnp-bg:#fff; --btnp-fg:#111318;
+        --f-bg:#FFD60A; --f-fg:#111318; --f-ring:#111318; --f-ring-w:2px; --f-ring-off:0px; --f-scale:1.07; --f-shadow:0 12px 26px rgba(0,0,0,.5); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(255,214,10,.92); }
+
+  /* C 墨黑 / 白 反色块（无彩色） */
+  .sC { --chip-bg:#f1f1f4; --chip-fg:#2b2f38; --btn-bg:#f1f1f4; --btn-fg:#111318; --btnp-bg:#111318; --btnp-fg:#fff; --poster-a:#b7a2c9; --poster-b:#3d2f4d;
+        --f-bg:#111318; --f-fg:#fff; --f-ring:transparent; --f-ring-w:0px; --f-ring-off:0px; --f-scale:1.07; --f-shadow:0 12px 28px rgba(0,0,0,.4); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(17,19,24,.86);  --poster-overlay:rgba(17,19,24,.55); }
+  .sC.dark { --chip-bg:rgba(255,255,255,.16); --chip-fg:#fff; --btn-bg:rgba(255,255,255,.24); --btn-fg:#fff; --btnp-bg:#fff; --btnp-fg:#111318;
+        --f-bg:#ffffff; --f-fg:#111318; --f-ring:#111318; --f-ring-w:0px; --f-ring-off:0px; --f-scale:1.07; --f-shadow:0 12px 28px rgba(0,0,0,.55); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(255,255,255,.92); }
+
+  /* D 钴蓝描边 + 淡蓝底 */
+  .sD { --chip-bg:#f1f1f4; --chip-fg:#2b2f38; --btn-bg:#f1f1f4; --btn-fg:#111318; --btnp-bg:#111318; --btnp-fg:#fff; --poster-a:#d9b98f; --poster-b:#4a3a2c;
+        --f-bg:#E8EEFF; --f-fg:#1B3FA8; --f-ring:#2F6BFF; --f-ring-w:3px; --f-ring-off:0px; --f-scale:1.06; --f-shadow:0 10px 24px rgba(47,107,255,.35); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(232,238,255,.0);  --poster-overlay:rgba(47,107,255,.38); }
+  .sD.dark { --chip-bg:rgba(255,255,255,.16); --chip-fg:#fff; --btn-bg:rgba(255,255,255,.24); --btn-fg:#fff; --btnp-bg:#fff; --btnp-fg:#111318;
+        --f-bg:#2F6BFF; --f-fg:#fff; --f-ring:#fff; --f-ring-w:2px; --f-ring-off:0px; --f-scale:1.06; --f-shadow:0 10px 24px rgba(47,107,255,.55); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(47,107,255,.9); }
+
+  /* E 橙黄描边 + 白底（浅）/ 橙底（暗） */
+  .sE { --chip-bg:#f1f1f4; --chip-fg:#2b2f38; --btn-bg:#f1f1f4; --btn-fg:#111318; --btnp-bg:#111318; --btnp-fg:#fff; --poster-a:#a8c0a2; --poster-b:#2f4a33;
+        --f-bg:#ffffff; --f-fg:#B45309; --f-ring:#FF8A00; --f-ring-w:4px; --f-ring-off:0px; --f-scale:1.06; --f-shadow:0 10px 24px rgba(255,138,0,.35); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(255,255,255,0);  --poster-overlay:rgba(255,138,0,.35); }
+  .sE.dark { --chip-bg:rgba(255,255,255,.16); --chip-fg:#fff; --btn-bg:rgba(255,255,255,.24); --btn-fg:#fff; --btnp-bg:#fff; --btnp-fg:#111318;
+        --f-bg:#FF8A00; --f-fg:#111318; --f-ring:#fff; --f-ring-w:2px; --f-ring-off:0px; --f-scale:1.06; --f-shadow:0 10px 24px rgba(255,138,0,.5); --f-border-w:0px; --f-border:transparent; --f-overlay: rgba(255,138,0,.92); }
+  .sE .f.btn.primary { background: #fff !important; color:#B45309 !important; }
+</style>
+</head>
+<body>
+
+<!-- 方案 A -->
+<div id="stage" class="on">
+  <div class="title"><h1>方案 A · 红果红描边环</h1><span>焦点 = 4px 红圈 + 放大 6% + 红色投影；暗底同样红圈。不换底色，像「被红笔圈住」。</span></div>
+  <div class="cols">
+    <div class="panel light scheme sA">
+      <div class="ptag">浅色页（白主题）</div>
+      <div class="rowlabel">顶栏 tab</div>
+      <div class="row"><div class="chip">首页</div><div class="chip f">找剧</div><div class="chip">排行榜</div><div class="chip">新剧</div><div class="chip">我的</div></div>
+      <div class="rowlabel">按钮</div>
+      <div class="row"><div class="btn primary">播放第 1 集</div><div class="btn f">收藏</div><div class="btn">下载</div></div>
+      <div class="rowlabel">海报网格</div>
+      <div class="row"><div class="poster"><b>持械入宋</b></div><div class="poster f"><b>天物觉醒</b></div><div class="poster"><b>高武世界</b></div><div class="poster"><b>赘婿</b></div></div>
+    </div>
+    <div class="panel dark scheme sA">
+      <div class="ptag">播放器（暗底）</div>
+      <div class="art"><span>高武世界：最严厉的父亲 · 第 1 集</span></div>
+      <div class="bar"><i></i></div>
+      <div class="row"><div class="chip">« 10s</div><div class="chip f">暂停</div><div class="chip">10s »</div><div class="chip">‹ 上一集</div><div class="chip">下一集 ›</div><div class="chip">选集</div><div class="chip">清晰度 1080p</div><div class="chip">倍速 1.0x</div></div>
+      <div class="rowlabel" style="margin-top:6px">选集面板格子</div>
+      <div class="row"><div class="ep cur">1</div><div class="ep f">2</div><div class="ep">3</div><div class="ep">4</div><div class="ep">5</div><div class="ep">6</div><div class="ep">7</div><div class="ep">8</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 方案 B -->
+<div id="stage">
+  <div class="title"><h1>方案 B · 琥珀黄反色块</h1><span>焦点 = 亮黄底 + 黑字 + 黑细边（整块变色）；浅色/暗底一致，最抢眼（现在播放器用的就是这个）。</span></div>
+  <div class="cols">
+    <div class="panel light scheme sB">
+      <div class="ptag">浅色页（白主题）</div>
+      <div class="rowlabel">顶栏 tab</div>
+      <div class="row"><div class="chip">首页</div><div class="chip f">找剧</div><div class="chip">排行榜</div><div class="chip">新剧</div><div class="chip">我的</div></div>
+      <div class="rowlabel">按钮</div>
+      <div class="row"><div class="btn primary">播放第 1 集</div><div class="btn f">收藏</div><div class="btn">下载</div></div>
+      <div class="rowlabel">海报网格</div>
+      <div class="row"><div class="poster"><b>持械入宋</b></div><div class="poster f"><b>天物觉醒</b></div><div class="poster"><b>高武世界</b></div><div class="poster"><b>赘婿</b></div></div>
+    </div>
+    <div class="panel dark scheme sB">
+      <div class="ptag">播放器（暗底）</div>
+      <div class="art"><span>高武世界：最严厉的父亲 · 第 1 集</span></div>
+      <div class="bar"><i></i></div>
+      <div class="row"><div class="chip">« 10s</div><div class="chip f">暂停</div><div class="chip">10s »</div><div class="chip">‹ 上一集</div><div class="chip">下一集 ›</div><div class="chip">选集</div><div class="chip">清晰度 1080p</div><div class="chip">倍速 1.0x</div></div>
+      <div class="rowlabel" style="margin-top:6px">选集面板格子</div>
+      <div class="row"><div class="ep cur">1</div><div class="ep f">2</div><div class="ep">3</div><div class="ep">4</div><div class="ep">5</div><div class="ep">6</div><div class="ep">7</div><div class="ep">8</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 方案 C -->
+<div id="stage">
+  <div class="title"><h1>方案 C · 黑白反色块（无彩色）</h1><span>浅色页焦点 = 墨黑底白字；播放器焦点 = 白底黑字。对比最强、和红果红品牌色不打架，但不如彩色醒目。</span></div>
+  <div class="cols">
+    <div class="panel light scheme sC">
+      <div class="ptag">浅色页（白主题）</div>
+      <div class="rowlabel">顶栏 tab</div>
+      <div class="row"><div class="chip">首页</div><div class="chip f">找剧</div><div class="chip">排行榜</div><div class="chip">新剧</div><div class="chip">我的</div></div>
+      <div class="rowlabel">按钮</div>
+      <div class="row"><div class="btn primary">播放第 1 集</div><div class="btn f">收藏</div><div class="btn">下载</div></div>
+      <div class="rowlabel">海报网格</div>
+      <div class="row"><div class="poster"><b>持械入宋</b></div><div class="poster f"><b>天物觉醒</b></div><div class="poster"><b>高武世界</b></div><div class="poster"><b>赘婿</b></div></div>
+    </div>
+    <div class="panel dark scheme sC">
+      <div class="ptag">播放器（暗底）</div>
+      <div class="art"><span>高武世界：最严厉的父亲 · 第 1 集</span></div>
+      <div class="bar"><i></i></div>
+      <div class="row"><div class="chip">« 10s</div><div class="chip f">暂停</div><div class="chip">10s »</div><div class="chip">‹ 上一集</div><div class="chip">下一集 ›</div><div class="chip">选集</div><div class="chip">清晰度 1080p</div><div class="chip">倍速 1.0x</div></div>
+      <div class="rowlabel" style="margin-top:6px">选集面板格子</div>
+      <div class="row"><div class="ep cur">1</div><div class="ep f">2</div><div class="ep">3</div><div class="ep">4</div><div class="ep">5</div><div class="ep">6</div><div class="ep">7</div><div class="ep">8</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 方案 D -->
+<div id="stage">
+  <div class="title"><h1>方案 D · 钴蓝描边 + 淡蓝底</h1><span>浅色页焦点 = 淡蓝底 + 蓝字 + 3px 蓝圈；播放器焦点 = 蓝底白字 + 白细边。冷色，和红色海报/品牌色区分度最大。</span></div>
+  <div class="cols">
+    <div class="panel light scheme sD">
+      <div class="ptag">浅色页（白主题）</div>
+      <div class="rowlabel">顶栏 tab</div>
+      <div class="row"><div class="chip">首页</div><div class="chip f">找剧</div><div class="chip">排行榜</div><div class="chip">新剧</div><div class="chip">我的</div></div>
+      <div class="rowlabel">按钮</div>
+      <div class="row"><div class="btn primary">播放第 1 集</div><div class="btn f">收藏</div><div class="btn">下载</div></div>
+      <div class="rowlabel">海报网格</div>
+      <div class="row"><div class="poster"><b>持械入宋</b></div><div class="poster f"><b>天物觉醒</b></div><div class="poster"><b>高武世界</b></div><div class="poster"><b>赘婿</b></div></div>
+    </div>
+    <div class="panel dark scheme sD">
+      <div class="ptag">播放器（暗底）</div>
+      <div class="art"><span>高武世界：最严厉的父亲 · 第 1 集</span></div>
+      <div class="bar"><i></i></div>
+      <div class="row"><div class="chip">« 10s</div><div class="chip f">暂停</div><div class="chip">10s »</div><div class="chip">‹ 上一集</div><div class="chip">下一集 ›</div><div class="chip">选集</div><div class="chip">清晰度 1080p</div><div class="chip">倍速 1.0x</div></div>
+      <div class="rowlabel" style="margin-top:6px">选集面板格子</div>
+      <div class="row"><div class="ep cur">1</div><div class="ep f">2</div><div class="ep">3</div><div class="ep">4</div><div class="ep">5</div><div class="ep">6</div><div class="ep">7</div><div class="ep">8</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 方案 E -->
+<div id="stage">
+  <div class="title"><h1>方案 E · 橙黄描边 + 白底（浅）/ 橙底（暗）</h1><span>浅色页焦点 = 白底 + 橙字 + 4px 橙圈；播放器焦点 = 橙底黑字 + 白细边。比纯黄多一点温度。</span></div>
+  <div class="cols">
+    <div class="panel light scheme sE">
+      <div class="ptag">浅色页（白主题）</div>
+      <div class="rowlabel">顶栏 tab</div>
+      <div class="row"><div class="chip">首页</div><div class="chip f">找剧</div><div class="chip">排行榜</div><div class="chip">新剧</div><div class="chip">我的</div></div>
+      <div class="rowlabel">按钮</div>
+      <div class="row"><div class="btn primary">播放第 1 集</div><div class="btn f">收藏</div><div class="btn">下载</div></div>
+      <div class="rowlabel">海报网格</div>
+      <div class="row"><div class="poster"><b>持械入宋</b></div><div class="poster f"><b>天物觉醒</b></div><div class="poster"><b>高武世界</b></div><div class="poster"><b>赘婿</b></div></div>
+    </div>
+    <div class="panel dark scheme sE">
+      <div class="ptag">播放器（暗底）</div>
+      <div class="art"><span>高武世界：最严厉的父亲 · 第 1 集</span></div>
+      <div class="bar"><i></i></div>
+      <div class="row"><div class="chip">« 10s</div><div class="chip f">暂停</div><div class="chip">10s »</div><div class="chip">‹ 上一集</div><div class="chip">下一集 ›</div><div class="chip">选集</div><div class="chip">清晰度 1080p</div><div class="chip">倍速 1.0x</div></div>
+      <div class="rowlabel" style="margin-top:6px">选集面板格子</div>
+      <div class="row"><div class="ep cur">1</div><div class="ep f">2</div><div class="ep">3</div><div class="ep">4</div><div class="ep">5</div><div class="ep">6</div><div class="ep">7</div><div class="ep">8</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.showScheme = function (i) {
+    document.querySelectorAll('#stage').forEach((el, idx) => el.classList.toggle('on', idx === i));
+  };
+</script>
+</body>
+</html>
