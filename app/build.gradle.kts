@@ -15,11 +15,8 @@ android {
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
         ndk {
-            abiFilters += if (project.hasProperty("allAbis")) {
-                listOf("armeabi-v7a", "arm64-v8a", "x86_64")   // 模拟器自测用：-PallAbis
-            } else {
-                listOf("armeabi-v7a", "arm64-v8a")
-            }
+            // 三种 ABI 打进同一个通用 APK：arm64-v8a（新手机/新盒子）、armeabi-v7a（Z1000 Pro 等 32 位老电视）、x86_64（模拟器）
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
         }
     }
 
