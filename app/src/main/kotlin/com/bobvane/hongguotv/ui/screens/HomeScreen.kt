@@ -36,12 +36,12 @@ fun HomeScreen(st: AppState) {
 
     LaunchedEffect(st.route) { hist = Prefs.history().firstOrNull() }
 
-    LaunchedEffect(retry) {
-        err = null
-        items = null
+    // 缓存优先：有旧数据先显示，后台刷新完成后 Repo.dataVersion 变化再自动更新
+    LaunchedEffect(retry, Repo.dataVersion) {
+        if (items == null) err = null
         runCatching { Repo.discover().items }
-            .onSuccess { items = it }
-            .onFailure { err = it.message ?: it.toString() }
+            .onSuccess { items = it; err = null }
+            .onFailure { if (items.isNullOrEmpty()) err = it.message ?: it.toString() }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

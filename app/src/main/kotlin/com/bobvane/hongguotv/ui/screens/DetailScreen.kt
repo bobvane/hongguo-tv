@@ -63,11 +63,11 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
     var epsSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
     var related by remember(r.seriesId) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
 
-    LaunchedEffect(r.seriesId, retry) {
-        err = null
+    LaunchedEffect(r.seriesId, retry, Repo.dataVersion) {
+        if (series == null) err = null
         runCatching { Repo.getSeries(r.seriesId) }
-            .onSuccess { series = it }
-            .onFailure { err = it.message ?: it.toString() }
+            .onSuccess { series = it; err = null }
+            .onFailure { if (series == null) err = it.message ?: it.toString() }
         // 多季合集：拿季列表（单季剧 seasons 只有一项）
         runCatching { Repo.seriesRecommend(r.seriesId) }.onSuccess { related = it.items }
         runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
@@ -79,12 +79,14 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
         }
     }
 
-    LaunchedEffect(epsSeriesId, retry) {
-        episodes = null
-        epsLoading = true
+    var epsLoadedFor by remember { mutableStateOf("") }
+
+    LaunchedEffect(epsSeriesId, retry, Repo.dataVersion) {
+        val switching = epsLoadedFor != epsSeriesId
+        if (switching) { episodes = null; epsLoading = true }
         runCatching { Repo.listEpisodes(epsSeriesId) }
-            .onSuccess { episodes = it }
-            .onFailure { if (err == null) err = it.message ?: it.toString() }
+            .onSuccess { episodes = it; epsLoadedFor = epsSeriesId }
+            .onFailure { if (episodes == null && err == null) err = it.message ?: it.toString() }
         epsLoading = false
     }
 

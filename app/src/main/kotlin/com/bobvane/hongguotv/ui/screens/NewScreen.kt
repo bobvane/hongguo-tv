@@ -58,15 +58,18 @@ fun NewScreen(st: AppState) {
     var rErr by remember { mutableStateOf<String?>(null) }
     var rLoaded by remember { mutableStateOf(false) }
 
+    var rExpanded by remember { mutableStateOf(false) }
+
     fun loadRecommend(cursor: String?) {
+        if (cursor == null && rExpanded) return // 已翻页加载更多时不自动回到第一页
         scope.launch {
-            if (cursor == null) { rLoading = true; rErr = null } else rMore = true
+            if (cursor == null) { if (rItems.isEmpty()) rLoading = true; if (rItems.isEmpty()) rErr = null } else { rMore = true; rExpanded = true }
             runCatching { Repo.shortFilter(mapOf("sort" to listOf("online_time")), cursor) }
                 .onSuccess { p ->
                     rItems = if (cursor == null) p.items else rItems + p.items
-                    rCursor = p.cursor; rHasMore = p.hasMore; rLoaded = true
+                    rCursor = p.cursor; rHasMore = p.hasMore; rLoaded = true; rErr = null
                 }
-                .onFailure { rErr = it.message ?: it.toString() }
+                .onFailure { if (rItems.isEmpty()) rErr = it.message ?: it.toString() }
             rLoading = false; rMore = false
         }
     }
@@ -77,12 +80,12 @@ fun NewScreen(st: AppState) {
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) { loadRecommend(null) }
-    LaunchedEffect(retry, date) {
-        err = null
+    LaunchedEffect(Repo.dataVersion) { loadRecommend(null) }
+    LaunchedEffect(retry, date, Repo.dataVersion) {
+        if (page == null) err = null
         runCatching { Repo.newReleases(date) }
-            .onSuccess { page = it }
-            .onFailure { err = it.message ?: it.toString() }
+            .onSuccess { page = it; err = null }
+            .onFailure { if (page == null) err = it.message ?: it.toString() }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

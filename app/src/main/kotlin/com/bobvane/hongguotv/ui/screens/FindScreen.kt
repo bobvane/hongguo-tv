@@ -99,26 +99,27 @@ fun FindScreen(st: AppState) {
     var fMore by remember { mutableStateOf(false) }
     var fErr by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(mode) {
+    var fExpanded by remember { mutableStateOf(false) }
+    var lastSel by remember { mutableStateOf<Map<String, String>?>(null) }
+
+    LaunchedEffect(mode, Repo.dataVersion) {
         if (mode == 0) runCatching { Repo.hotSearch() }.onSuccess { hot = it }
-        if (mode == 1 && rows.isEmpty()) runCatching { Repo.shortFilterPanel(genre) }.onSuccess { rows = it }
+        if (mode == 1) runCatching { Repo.shortFilterPanel(genre) }.onSuccess { rows = it }
     }
 
-    // 体裁 tab 变了 → 重新拉该体裁的筛选面板
-    LaunchedEffect(genre) {
-        if (mode != 1) return@LaunchedEffect
-        runCatching { Repo.shortFilterPanel(genre) }.onSuccess { rows = it; expanded = emptySet() }
-    }
+    // 体裁 tab 变了 → 折叠已展开的行，重新拉该体裁的筛选面板
+    LaunchedEffect(genre) { expanded = emptySet() }
 
-    // 条件变化 → 自动重查（防抖）
-    LaunchedEffect(mode, sel) {
+    // 条件变化 → 自动重查（防抖）；缓存优先，网络刷新后自动更新
+    LaunchedEffect(mode, sel, Repo.dataVersion) {
         if (mode != 1) return@LaunchedEffect
-        delay(200)
-        fLoading = true; fErr = null
+        val changed = sel != lastSel
+        if (changed) { fExpanded = false; delay(180); fLoading = true; fErr = null }
+        if (fExpanded && !changed) return@LaunchedEffect
         val q = if (sel.isEmpty()) null else sel.mapValues { listOf(it.value) }
         runCatching { Repo.shortFilter(q, null) }
-            .onSuccess { p -> fItems = p.items; fCursor = p.cursor; fHasMore = p.hasMore }
-            .onFailure { fErr = it.message ?: it.toString(); fItems = emptyList(); fHasMore = false }
+            .onSuccess { p -> fItems = p.items; fCursor = p.cursor; fHasMore = p.hasMore; fErr = null; lastSel = sel }
+            .onFailure { if (changed || fItems.isEmpty()) { fErr = it.message ?: it.toString(); fItems = emptyList(); fHasMore = false } }
         fLoading = false
     }
 
@@ -126,7 +127,7 @@ fun FindScreen(st: AppState) {
         val cur = fCursor ?: return
         val q = if (sel.isEmpty()) null else sel.mapValues { listOf(it.value) }
         scope.launch {
-            fMore = true
+            fMore = true; fExpanded = true
             runCatching { Repo.shortFilter(q, cur) }
                 .onSuccess { p -> fItems = fItems + p.items; fCursor = p.cursor; fHasMore = p.hasMore }
                 .onFailure { st.showToast("加载失败：${it.message}") }

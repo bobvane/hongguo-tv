@@ -64,13 +64,16 @@ fun MineScreen(st: AppState) {
         logged = Prefs.loggedIn
         if (!logged && tab >= 2) tab = 0
     }
-    LaunchedEffect(tab, logged) {
-        cloudErr = null
-        if (tab == 2 && logged && cloudFavs == null) {
-            runCatching { Repo.favoriteSeries() }.onSuccess { cloudFavs = it }.onFailure { cloudErr = it.message ?: it.toString() }
+    LaunchedEffect(tab, logged, Repo.dataVersion) {
+        if (tab == 2 && logged) {
+            runCatching { Repo.favoriteSeries() }
+                .onSuccess { cloudFavs = it; cloudErr = null }
+                .onFailure { if (cloudFavs == null) cloudErr = it.message ?: it.toString() }
         }
-        if (tab == 3 && logged && cloudSubs == null) {
-            runCatching { Repo.subscribeList() }.onSuccess { cloudSubs = it }.onFailure { cloudErr = it.message ?: it.toString() }
+        if (tab == 3 && logged) {
+            runCatching { Repo.subscribeList() }
+                .onSuccess { cloudSubs = it; cloudErr = null }
+                .onFailure { if (cloudSubs == null) cloudErr = it.message ?: it.toString() }
         }
     }
 

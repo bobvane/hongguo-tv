@@ -29,6 +29,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * 协议门面：只暴露 UI 需要的调用；实现走 openhongguo（v0.4.1 + fork 补丁，见 docs/SIGNING.md）。
@@ -39,12 +48,31 @@ object Repo {
     @Volatile private var builtCookie: String? = null
     private var appCtx: Context? = null
 
+    /** 后台刷新用的协程域（不阻塞 UI，也不占用页面生命周期）。 */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshing = ConcurrentHashMap<String, Boolean>()
+    private var tickerStarted = false
+
+    /** 数据版本：后台刷新成功 / 每 10 秒轮询时 +1，页面据此重新读取缓存目录（秒级刷新）。 */
+    var dataVersion by mutableStateOf(0)
+        private set
+
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         Cache.init(ctx)
         Cache.pruneOld()
         PlayCache.housekeeping(ctx)
         ensureClient()
+        if (!tickerStarted) {
+            tickerStarted = true
+            scope.launch {
+                while (isActive) {
+                    delay(10_000)
+                    // 每 10 秒让页面重新读一次缓存目录：有就显示，过期的顺手后台刷新
+                    dataVersion = dataVersion + 1
+                }
+            }
+        }
     }
 
     /** 登录/退出后调用：按当前 Prefs.sessionCookie 重建客户端。 */
@@ -77,6 +105,13 @@ object Repo {
 
     // ---------------- 缓存 ----------------
 
+    /**
+     * 缓存优先 + 后台刷新（stale-while-revalidate）：
+     *  - 缓存新（TTL 内）：直接返回，不发网络请求；
+     *  - 缓存旧：立即返回旧内容（页面秒开、断网也能看），同时后台拉新并写回缓存，
+     *    成功后 dataVersion+1 让页面自动刷新；
+     *  - 完全没有缓存：才同步等网络，失败抛错（页面显示重试）。
+     */
     private suspend fun <T> cached(
         key: String,
         ttlMs: Long,
@@ -84,18 +119,36 @@ object Repo {
         fromJson: (String) -> T,
         fetch: suspend () -> T
     ): T {
-        Cache.get(key, ttlMs)?.let { txt -> runCatching { return fromJson(txt) } }
-        val stale = Cache.getStale(key)
-        return try {
-            val v = fetch()
-            runCatching { Cache.put(key, toJson(v)) }
-            v
-        } catch (e: Exception) {
-            if (stale != null) {
-                val old = runCatching { fromJson(stale) }.getOrNull()
-                if (old != null) return old
+        Cache.get(key, ttlMs)?.let { txt ->
+            val v = runCatching { fromJson(txt) }.getOrNull()
+            if (v != null) return v
+        }
+        val staleTxt = Cache.getStale(key)
+        if (staleTxt != null) {
+            val old = runCatching { fromJson(staleTxt) }.getOrNull()
+            if (old != null) {
+                refreshAsync(key, toJson, fromJson, fetch)
+                return old
             }
-            throw e
+        }
+        val v = fetch()
+        runCatching { Cache.put(key, toJson(v)) }
+        return v
+    }
+
+    /** 后台刷新某个缓存键（同一键同时只会有一次请求）。 */
+    private fun <T> refreshAsync(key: String, toJson: (T) -> String, fromJson: (String) -> T, fetch: suspend () -> T) {
+        if (refreshing.putIfAbsent(key, true) != null) return
+        scope.launch {
+            try {
+                val v = fetch()
+                Cache.put(key, toJson(v))
+                dataVersion = dataVersion + 1
+            } catch (_: Throwable) {
+                // 网络失败保持旧缓存，不打扰页面
+            } finally {
+                refreshing.remove(key)
+            }
         }
     }
 

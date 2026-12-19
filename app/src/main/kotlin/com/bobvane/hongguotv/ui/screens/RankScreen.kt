@@ -93,17 +93,25 @@ fun RankScreen(st: AppState) {
         loading = false
     }
 
-    LaunchedEffect(contentId, boardId) {
+    var shownKey by remember { mutableStateOf("") }
+    var rankExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(contentId, boardId, retry, Repo.dataVersion) {
         val cid = contentId ?: return@LaunchedEffect
         val bid = boardId ?: return@LaunchedEffect
-        if (items.isNotEmpty() && itemLoadedFor == "$cid|$bid") return@LaunchedEffect
-        loading = true; err = null
+        val key = "$cid|$bid"
+        val switching = shownKey != key
+        if (switching) {
+            items = emptyList(); hasMore = false; cursor = null
+            rankExpanded = false; loading = true; err = null
+        }
+        if (!switching && rankExpanded) return@LaunchedEffect // 已翻页时不自动回到第一页
         runCatching { Repo.shortRank(cid, bid) }
             .onSuccess { r ->
-                items = r.items; cursor = r.cursor; hasMore = r.hasMore
-                itemLoadedFor = "$cid|$bid"
+                items = r.items; cursor = r.cursor; hasMore = r.hasMore; err = null
+                shownKey = key
             }
-            .onFailure { err = it.message ?: it.toString(); items = emptyList(); hasMore = false }
+            .onFailure { if (items.isEmpty()) { err = it.message ?: it.toString(); hasMore = false } }
         loading = false
     }
 
@@ -112,7 +120,7 @@ fun RankScreen(st: AppState) {
         val cid = contentId ?: return
         val bid = boardId ?: return
         scope.launch {
-            more = true
+            more = true; rankExpanded = true
             runCatching { Repo.shortRank(cid, bid, cur) }
                 .onSuccess { r -> items = items + r.items; cursor = r.cursor; hasMore = r.hasMore }
                 .onFailure { st.showToast("加载失败：${it.message}") }
