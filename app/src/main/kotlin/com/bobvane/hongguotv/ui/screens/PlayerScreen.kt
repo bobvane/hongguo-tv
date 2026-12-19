@@ -136,7 +136,6 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
     var speedIdx by remember { mutableIntStateOf(1) }
-    var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
     var curEp by remember { mutableStateOf(r.epId) }
     var loadToken by remember { mutableIntStateOf(0) }
     var prefetchJob by remember { mutableStateOf<Job?>(null) }
@@ -492,21 +491,6 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             if (episodes.isNotEmpty()) {
                 Text("第 $epNumber / ${episodes.size} 集", fontSize = 13.sp, color = Color(0xFFDDDDDD))
             }
-        }
-
-        if (osdVisible && !immersive) Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            PvBtn(if (fav) "★\n已收藏" else "☆\n收藏", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) {
-                val now = Prefs.toggleFav(Fav(r.seriesId, r.title, r.cover))
-                fav = now
-                st.showToast(if (now) "已收藏（本机）" else "已取消收藏")
-            }
-            PvBtn("💬\n评论", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("评论（首版预留）") }
-            PvBtn("⇪\n分享", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("分享（首版预留）") }
-            PvBtn("↓\n下载", width = 62.dp, height = 62.dp, fontSize = 13.sp, shape = RoundedCornerShape(14.dp)) { st.showToast("下载（首版预留）") }
         }
 
         if (err != null || !ready || !started) {

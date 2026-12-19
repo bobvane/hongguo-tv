@@ -57,6 +57,7 @@ poc/probe/                   签名链路探针（已跑通）
 | S3.6 | v0.3.0 反馈：manifest versionName 去前导 v（修「VV」）；播放时后台预缓存下一集（同清晰度，下载+解密到缓存），切下一集秒播无下载进度 | 真机 v0.3.1 | ✅ 完成 |
 | S4.0 | v0.3.x 反馈：弹窗贴底通栏（选集/清晰度/倍速）；控制栏自动隐藏 5/10/不隐藏（设置可选）+ 全屏按钮（只剩影片，任意键退出）；起播缓冲 15/30/60 秒（设置可选，ExoPlayer LoadControl + 缓冲够才播）；季标签「已完结/（未更新）」+ 空季显示「敬请期待！」；下载 Range 断点续传；网络/播放出错自动重试 2 次；返回键接管（全屏→控制栏→弹窗→错误框→退出）；新应用图标 + TV banner | 真机 v0.4.0 | ✅ 完成 |
 | S4.1 | v0.4.0 反馈：切集无缝（预缓存下一集后记录解析结果，切集走本地快路径、跳过网络解析与起播缓冲）；选集/清晰度/倍速面板右对齐、按内容宽度、75% 透明、字号小两号；暂停扫码登录调研（扫码页关闭） | 真机 v0.4.1 | ✅ 完成 |
+| S11 | v0.6.2 待发布：播放器精简——去掉右侧竖排 收藏★/评论/分享/下载 四个预留按钮（TV 遥控越简单越好），保留底部控制栏（10s 快进退/播放暂停/上一集下一集/选集/清晰度/倍速/全屏） | 模拟器通过（未发布） | ✅ |
 | S10 | v0.6.2 待发布：缓存改为「缓存优先 + 后台刷新(SWR)」；Cache 按菜单分目录（discover/rank/filterpanel/filter/new/series/eps/seasons/rec…）；Repo.dataVersion 每 10 秒 +1 让页面重读缓存目录、后台刷新成功后再 +1 自动刷新界面；各页面 LaunchedEffect 接入 dataVersion 且刷新不清屏、翻页后不跳回第一页；断网模拟器实测：首页/排行榜立即显示旧缓存（含过期陈旧缓存），不再卡「正在加载」 | 模拟器通过（未发布） | ✅ |
 | S9 | v0.6.2 待发布：遥控焦点保持——FocusBus(name→FocusRequester) + onFocusChanged 焦点态；冷启动聚焦首页 tab；切 tab/进详情/设置/Settings 返回后焦点留在原 tab 或返回键；筛选「更多/收起」与清空历史等节点消失场景回落；实测：冷启动首页、找剧/排行榜/我的 tab 按 OK 焦点原地不动、详情返回键聚焦、返回回到原 tab、设置齿轮保持 | 模拟器通过（未发布） | ✅ 等待用户测试其他问题 |
 | S8 | SDK 源码从 fork 迁入仓库 sdk/openhongguo（+ sdk/patches/hongguo-tv-sdk.patch、sdk/UPSTREAM_SHA）；scripts/build-aar.sh 改为从 sdk/ 构建；新增 .github/workflows/sdk-upstream.yml（每周一 03:00 UTC 查上游 beilunyang/openhongguo，有新提交自动同步源码→重放补丁→重建 AAR→Kotlin 编译校验→提交 main，失败自动开 issue） | CI | ⏳ 验证中 |
@@ -68,6 +69,7 @@ poc/probe/                   签名链路探针（已跑通）
 | S3.6 | v0.3.0 反馈：manifest versionName 去前导 v（修「VV」）；播放时后台预缓存下一集（同清晰度，下载+解密到缓存），切下一集秒播无下载进度 | 真机 v0.3.1 | ✅ 完成 |
 | S4.0 | v0.3.x 反馈：弹窗贴底通栏（选集/清晰度/倍速）；控制栏自动隐藏 5/10/不隐藏（设置可选）+ 全屏按钮（只剩影片，任意键退出）；起播缓冲 15/30/60 秒（设置可选，ExoPlayer LoadControl + 缓冲够才播）；季标签「已完结/（未更新）」+ 空季显示「敬请期待！」；下载 Range 断点续传；网络/播放出错自动重试 2 次；返回键接管（全屏→控制栏→弹窗→错误框→退出）；新应用图标 + TV banner | 真机 v0.4.0 | ✅ 完成 |
 | S4.1 | v0.4.0 反馈：切集无缝（预缓存下一集后记录解析结果，切集走本地快路径、跳过网络解析与起播缓冲）；选集/清晰度/倍速面板右对齐、按内容宽度、75% 透明、字号小两号；暂停扫码登录调研（扫码页关闭） | 真机 v0.4.1 | ✅ 完成 |
+| S11 | v0.6.2 待发布：播放器精简——去掉右侧竖排 收藏★/评论/分享/下载 四个预留按钮（TV 遥控越简单越好），保留底部控制栏（10s 快进退/播放暂停/上一集下一集/选集/清晰度/倍速/全屏） | 模拟器通过（未发布） | ✅ |
 | S10 | v0.6.2 待发布：缓存改为「缓存优先 + 后台刷新(SWR)」；Cache 按菜单分目录（discover/rank/filterpanel/filter/new/series/eps/seasons/rec…）；Repo.dataVersion 每 10 秒 +1 让页面重读缓存目录、后台刷新成功后再 +1 自动刷新界面；各页面 LaunchedEffect 接入 dataVersion 且刷新不清屏、翻页后不跳回第一页；断网模拟器实测：首页/排行榜立即显示旧缓存（含过期陈旧缓存），不再卡「正在加载」 | 模拟器通过（未发布） | ✅ |
 | S9 | v0.6.2 待发布：遥控焦点保持——FocusBus(name→FocusRequester) + onFocusChanged 焦点态；冷启动聚焦首页 tab；切 tab/进详情/设置/Settings 返回后焦点留在原 tab 或返回键；筛选「更多/收起」与清空历史等节点消失场景回落；实测：冷启动首页、找剧/排行榜/我的 tab 按 OK 焦点原地不动、详情返回键聚焦、返回回到原 tab、设置齿轮保持 | 模拟器通过（未发布） | ✅ 等待用户测试其他问题 |
 | S8 | SDK 源码从 fork 迁入仓库 sdk/openhongguo（+ sdk/patches/hongguo-tv-sdk.patch、sdk/UPSTREAM_SHA）；scripts/build-aar.sh 改为从 sdk/ 构建；新增 .github/workflows/sdk-upstream.yml（每周一 03:00 UTC 查上游 beilunyang/openhongguo，有新提交自动同步源码→重放补丁→重建 AAR→Kotlin 编译校验→提交 main，失败自动开 issue） | CI | ⏳ 验证中 |
