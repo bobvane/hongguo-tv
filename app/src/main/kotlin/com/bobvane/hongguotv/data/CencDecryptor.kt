@@ -2,6 +2,9 @@ package com.bobvane.hongguotv.data
 
 import android.util.Log
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -135,36 +138,101 @@ object CencDecryptor {
         return offs
     }
 
-    /** 解密到 dst；返回是否成功。src 不会被修改。 */
+    /** 只读取顶层的 moov box（几 KB~几 MB），不把整个视频读进内存。 */
+    private fun readMoov(src: File): ByteArray? {
+        RandomAccessFile(src, "r").use { raf ->
+            val len = raf.length()
+            var pos = 0L
+            val hdr = ByteArray(16)
+            while (pos + 8 <= len) {
+                raf.seek(pos)
+                raf.readFully(hdr, 0, 8)
+                var size = u32(hdr, 0).toLong() and 0xFFFFFFFFL
+                val type = String(hdr, 4, 4, Charsets.US_ASCII)
+                var hdrLen = 8L
+                if (size == 1L) {
+                    if (pos + 16 > len) break
+                    raf.readFully(hdr, 8, 8)
+                    size = (u32(hdr, 8).toLong() shl 32) or (u32(hdr, 12).toLong() and 0xFFFFFFFFL)
+                    hdrLen = 16L
+                } else if (size == 0L) {
+                    size = len - pos
+                }
+                if (size < hdrLen || pos + size > len) break
+                if (type == "moov") {
+                    if (size > 64L * 1024 * 1024) return null
+                    val b = ByteArray(size.toInt())
+                    raf.seek(pos)
+                    raf.readFully(b)
+                    return b
+                }
+                pos += size
+            }
+        }
+        return null
+    }
+
+    /** 流式解密到 dst；返回是否成功。src 不会被修改。内存峰值只有最大样本大小（几百 KB），不再整文件读入堆。 */
     fun decrypt(src: File, dst: File, keyHex: String): Boolean {
         return try {
             val key = hexToBytes(keyHex)
             if (key.size != 16) return false
-            val buf = src.readBytes()
-            val top = boxes(buf, 0, buf.size)
+            val t0 = System.currentTimeMillis()
+            val moovBytes = readMoov(src) ?: return false
+            val top = boxes(moovBytes, 0, moovBytes.size)
             val moov = top.firstOrNull { it.type == "moov" } ?: return false
             val keySpec = SecretKeySpec(key, "AES")
             val cipher = Cipher.getInstance("AES/CTR/NoPadding")
-            var decrypted = 0
-            for (trak in children(buf, moov).filter { it.type == "trak" }) {
-                val t = parseTrack(buf, trak) ?: continue
-                if (t.ivs.isEmpty()) continue
-                val offs = sampleOffsets(t)
-                val n = minOf(offs.size, t.ivs.size)
-                for (i in 0 until n) {
-                    val off = offs[i].toInt()
-                    val size = t.sizes[i]
-                    if (off < 0 || off + size > buf.size) continue
-                    val iv = ByteArray(16)
-                    System.arraycopy(t.ivs[i], 0, iv, 0, t.ivs[i].size.coerceAtMost(16))
-                    cipher.init(Cipher.DECRYPT_MODE, keySpec, IvParameterSpec(iv))
-                    val out = cipher.doFinal(buf, off, size)
-                    System.arraycopy(out, 0, buf, off, size)
-                    decrypted++
+
+            // 1) 顺序拷贝 src -> dst（256KB 缓冲，顺序 I/O）
+            if (dst.exists()) dst.delete()
+            FileInputStream(src).use { ins ->
+                FileOutputStream(dst).use { outs ->
+                    val copyBuf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = ins.read(copyBuf)
+                        if (n < 0) break
+                        outs.write(copyBuf, 0, n)
+                    }
                 }
             }
-            dst.writeBytes(buf)
-            Log.d("ohg", "CENC decrypted samples=$decrypted -> ${dst.name} (${dst.length()} bytes)")
+            val total = dst.length()
+
+            // 2) 解析每轨的样本信息，按样本原地解密（复用同一块缓冲）
+            val trackList = ArrayList<Track>()
+            var maxSample = 0
+            for (trak in children(moovBytes, moov).filter { it.type == "trak" }) {
+                val t = parseTrack(moovBytes, trak) ?: continue
+                if (t.ivs.isEmpty()) continue
+                trackList.add(t)
+                for (sz in t.sizes) if (sz > maxSample) maxSample = sz
+            }
+            if (maxSample <= 0 || maxSample > 64 * 1024 * 1024) return false
+            val inBuf = ByteArray(maxSample)
+            val outBuf = ByteArray(maxSample)
+            var decrypted = 0
+            RandomAccessFile(dst, "rw").use { raf ->
+                for (t in trackList) {
+                    val offs = sampleOffsets(t)
+                    val n = minOf(offs.size, t.ivs.size)
+                    for (i in 0 until n) {
+                        val off = offs[i]
+                        val size = t.sizes[i]
+                        if (size <= 0 || size > maxSample) continue
+                        if (off < 0 || off + size > total) continue
+                        raf.seek(off)
+                        raf.readFully(inBuf, 0, size)
+                        val iv = ByteArray(16)
+                        System.arraycopy(t.ivs[i], 0, iv, 0, t.ivs[i].size.coerceAtMost(16))
+                        cipher.init(Cipher.DECRYPT_MODE, keySpec, IvParameterSpec(iv))
+                        val outLen = cipher.doFinal(inBuf, 0, size, outBuf, 0)
+                        raf.seek(off)
+                        raf.write(outBuf, 0, outLen)
+                        decrypted++
+                    }
+                }
+            }
+            Log.d("ohg", "CENC decrypted samples=$decrypted -> ${dst.name} (${dst.length()} bytes, ${System.currentTimeMillis() - t0}ms)")
             true
         } catch (e: Throwable) {
             Log.d("ohg", "CENC decrypt failed: $e")
