@@ -45,9 +45,10 @@ jobs:
         env:
           VERSION_NAME: ${{ env.VERSION_NAME }}
           VERSION_CODE: ${{ env.VERSION_CODE }}
-          KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          # 未配置 secrets 时用仓库内固定签名（keystore/hongguo-tv-release.jks）
+          KS_PASSWORD: ${{ secrets.KS_PASSWORD || 'CQgXKZG2mpBKCMMQ' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'hongguotv' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'CQgXKZG2mpBKCMMQ' }}
         run: |
           ./gradlew --no-daemon :app:assembleRelease
           cd app/build/outputs/apk/release
