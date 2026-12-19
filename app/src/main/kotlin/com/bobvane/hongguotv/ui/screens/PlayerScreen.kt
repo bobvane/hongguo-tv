@@ -70,6 +70,7 @@ import coil.request.ImageRequest
 import com.bobvane.hongguotv.data.CencDecryptor
 import com.bobvane.hongguotv.data.Fav
 import com.bobvane.hongguotv.data.Hist
+import com.bobvane.hongguotv.data.PlayCache
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
@@ -150,6 +151,14 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var immersive by remember { mutableStateOf(false) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
+    // 播放缓存规则：只保留当前集 + 下一集，其余立即清掉（上限 1.5GB）
+    fun prunePlayCache(curId: String) {
+        val i = episodes.indexOfFirst { it.id == curId }
+        val keep = LinkedHashSet<String>()
+        keep.add(curId)
+        episodes.getOrNull(i + 1)?.let { keep.add(it.id) }
+        PlayCache.cleanup(cacheDir, keep)
+    }
     val bufferSec = remember { Prefs.bufferSec }
     val player = remember {
         val minBuf = maxOf(bufferSec * 1000, 15_000)
@@ -219,6 +228,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             started = true
             player.playWhenReady = true
             prefetchNext(target.id)
+            prunePlayCache(target.id)
             return
         }
         val pj = prefetchJob
@@ -289,6 +299,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             started = true
             player.playWhenReady = true
             prefetchNext(target.id)
+            prunePlayCache(target.id)
         } catch (t: Throwable) {
             if (token != loadToken) return
             if (attempt < 2) {

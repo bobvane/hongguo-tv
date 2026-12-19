@@ -23,13 +23,19 @@ android {
 
     signingConfigs {
         create("release") {
-            // 由 CI 通过环境变量提供；本地缺省用 debug 签名
-            val ks = System.getenv("KEYSTORE_PATH")
-            if (ks != null && File(ks).exists()) {
-                storeFile = File(ks)
-                storePassword = System.getenv("KS_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+            // 固定发布签名：优先环境变量；否则用仓库内 keystore/（个人自用项目，保证每次覆盖安装同签名）
+            val envKs = System.getenv("KEYSTORE_PATH")
+            val repoKs = rootProject.file("keystore/hongguo-tv-release.jks")
+            val ks = when {
+                envKs != null && File(envKs).exists() -> File(envKs)
+                repoKs.exists() -> repoKs
+                else -> null
+            }
+            if (ks != null) {
+                storeFile = ks
+                storePassword = System.getenv("KS_PASSWORD") ?: "CQgXKZG2mpBKCMMQ"
+                keyAlias = System.getenv("KEY_ALIAS") ?: "hongguotv"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: "CQgXKZG2mpBKCMMQ"
             }
         }
     }
@@ -37,12 +43,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            val ks = System.getenv("KEYSTORE_PATH")
-            signingConfig = if (ks != null && File(ks).exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

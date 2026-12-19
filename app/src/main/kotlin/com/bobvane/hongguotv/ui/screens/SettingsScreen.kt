@@ -163,8 +163,31 @@ fun SettingsScreen(st: AppState) {
                                 Prefs.clearHistory(); st.showToast("已清空本机观看历史")
                             }
                         }
-                        SettingCard("播放缓存", "预缓存的下一集/当前集缓存文件（下一版加清理入口）。") {
-                            ResBadge()
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        var pageStats by remember { mutableStateOf(com.bobvane.hongguotv.data.Cache.stats()) }
+                        var playStats by remember { mutableStateOf(com.bobvane.hongguotv.data.PlayCache.stats(context)) }
+                        fun fmt(b: Long): String = when {
+                            b >= 1024 * 1024 -> "%.1f MB".format(b / 1048576.0)
+                            b >= 1024 -> "%.0f KB".format(b / 1024.0)
+                            else -> "$b B"
+                        }
+                        SettingCard(
+                            "页面缓存",
+                            "首页/找剧/排行榜/新剧/详情等接口数据（最多 ${com.bobvane.hongguotv.data.Cache.MAX_ENTRIES} 条/8MB，7 天自动过期清理）· 当前 ${pageStats.entries} 条 ${fmt(pageStats.bytes)}"
+                        ) {
+                            TvChip("清除页面缓存", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                com.bobvane.hongguotv.data.Cache.clear(); pageStats = com.bobvane.hongguotv.data.Cache.stats()
+                                st.showToast("已清除页面缓存")
+                            }
+                        }
+                        SettingCard(
+                            "播放缓存",
+                            "预缓存的剧集视频（只保留当前集+下一集，上限 1.5GB，72 小时残留自动清理）· 当前 ${playStats.first} 个文件 ${fmt(playStats.second)}"
+                        ) {
+                            TvChip("清除播放缓存", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                com.bobvane.hongguotv.data.PlayCache.clear(context); playStats = com.bobvane.hongguotv.data.PlayCache.stats(context)
+                                st.showToast("已清除播放缓存")
+                            }
                         }
                     }
                     else -> { // 关于

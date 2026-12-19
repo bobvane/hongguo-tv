@@ -42,6 +42,8 @@ object Repo {
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         Cache.init(ctx)
+        Cache.pruneOld()
+        PlayCache.housekeeping(ctx)
         ensureClient()
     }
 
