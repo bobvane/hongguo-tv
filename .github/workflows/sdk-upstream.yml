@@ -1,11 +1,11 @@
 name: Upstream SDK sync
 
-# 每周检查上游 beilunyang/openhongguo 是否有更新；有则自动同步 sdk/openhongguo、重放补丁、重建 AAR 并提交。
+# 每 3 天检查上游 beilunyang/openhongguo 是否有更新；有则自动同步 sdk/openhongguo、重放补丁、重建 AAR 并提交（只同步源码，不自动发版）。
 # 也可以在 Actions 页面手动 Run workflow。
 
 on:
   schedule:
-    - cron: '0 3 * * 1' # 每周一 03:00 UTC（北京时间 11:00）
+    - cron: '0 3 */3 * *' # 每 3 天 03:00 UTC（北京时间 11:00；按每月 1/4/7/… 日，月末到月初可能间隔 1-3 天）
   workflow_dispatch:
 
 permissions:
