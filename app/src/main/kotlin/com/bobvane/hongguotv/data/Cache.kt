@@ -21,11 +21,23 @@ object Cache {
     const val MAX_ENTRIES = 400
     const val MAX_BYTES = 8L * 1024 * 1024
     const val EXPIRE_MS = 7L * 24 * 3600 * 1000
+    /** 参考爱奇艺：剩余存储 < 100MB 时不写缓存/不预取。 */
+    const val FREE_SPACE_MIN = 100L * 1024 * 1024
+    @Volatile private var appDir: File? = null
 
     fun init(ctx: Context) {
-        val d = File(ctx.applicationContext.filesDir, "hgcache")
+        val files = ctx.applicationContext.filesDir
+        appDir = files
+        // 缓存结构升级（v2：按菜单分目录 + 单条裁剪）；旧目录直接清空
+        runCatching { File(files, "hgcache").deleteRecursively() }
+        val d = File(files, "hgcache_v2")
         runCatching { d.mkdirs() }
         dir = d
+    }
+
+    fun canWrite(): Boolean {
+        val d = appDir ?: return false
+        return runCatching { d.usableSpace >= FREE_SPACE_MIN }.getOrDefault(true)
     }
 
     /** 菜单子目录名：key 的第一段（如 rank_xxx -> rank）。 */
@@ -50,6 +62,7 @@ object Cache {
     }
 
     fun put(key: String, json: String) {
+        if (!canWrite()) return // 空间不足：不写盘（内存照常）
         val now = System.currentTimeMillis()
         mem[key] = json to now
         runCatching { fileOf(key)?.writeText(json) }

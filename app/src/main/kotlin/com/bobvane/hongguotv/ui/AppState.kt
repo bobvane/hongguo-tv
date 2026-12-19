@@ -30,6 +30,17 @@ class AppState(ctx: Context) {
     var route: Route by mutableStateOf(Route.Home)
         private set
     var toast: String? by mutableStateOf(null)
+
+    // ---- 应用内更新（设置页「检查更新」/ 启动自动检查） ----
+    var updateRequest by mutableStateOf(0)   // 设置页点一次 +1，触发检查
+        private set
+    var updateInfo by mutableStateOf<com.bobvane.hongguotv.data.Updater.Info?>(null)
+    var updateVisible by mutableStateOf(false)
+    var updateChecking by mutableStateOf(false)
+    var updatePct by mutableStateOf(-1)      // -1 未下载，0..100 下载进度，101 已下载准备安装
+    var updateErr by mutableStateOf<String?>(null)
+    fun requestUpdateCheck() { updateRequest++ ; updateChecking = true }
+    fun dismissUpdate() { updateVisible = false }
     private val stack = mutableStateListOf<Route>()
 
     val canGoBack: Boolean get() = stack.isNotEmpty()

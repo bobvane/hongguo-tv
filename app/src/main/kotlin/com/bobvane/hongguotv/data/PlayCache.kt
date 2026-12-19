@@ -18,6 +18,10 @@ object PlayCache {
 
     fun dir(ctx: Context): File = File(ctx.applicationContext.cacheDir, "play").apply { mkdirs() }
 
+    /** 参考爱奇艺：剩余空间 < 100MB 时不预缓存下一集。 */
+    fun hasFreeSpace(ctx: Context): Boolean =
+        runCatching { ctx.applicationContext.filesDir.usableSpace >= Cache.FREE_SPACE_MIN }.getOrDefault(true)
+
     /** 保留 keepIds 对应的剧集文件（当前集 + 下一集），其余删除；再按大小上限清理。 */
     fun cleanup(dir: File, keepIds: Set<String>, maxBytes: Long = MAX_BYTES) {
         runCatching {

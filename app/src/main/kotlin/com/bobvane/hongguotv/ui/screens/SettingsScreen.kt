@@ -182,11 +182,42 @@ fun SettingsScreen(st: AppState) {
                         }
                         SettingCard(
                             "播放缓存",
-                            "预缓存的剧集视频（只保留当前集+下一集，上限 1.5GB，72 小时残留自动清理）· 当前 ${playStats.first} 个文件 ${fmt(playStats.second)}"
+                            "预缓存的剧集视频（只保留当前集+下一集，上限 1.5GB，72 小时残留自动清理；剩余空间 <100MB 不预取）· 当前 ${playStats.first} 个文件 ${fmt(playStats.second)}"
                         ) {
                             TvChip("清除播放缓存", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
                                 com.bobvane.hongguotv.data.PlayCache.clear(context); playStats = com.bobvane.hongguotv.data.PlayCache.stats(context)
                                 st.showToast("已清除播放缓存")
+                            }
+                        }
+                        var imgStats by remember { mutableStateOf(com.bobvane.hongguotv.data.ImageCache.stats(context)) }
+                        SettingCard(
+                            "图片缓存",
+                            "剧集封面/剧照磁盘缓存（Coil）· 当前 ${imgStats.first} 个文件 ${fmt(imgStats.second)}"
+                        ) {
+                            TvChip("清除图片缓存", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                com.bobvane.hongguotv.data.ImageCache.clear(context); imgStats = com.bobvane.hongguotv.data.ImageCache.stats(context)
+                                st.showToast("已清除图片缓存")
+                            }
+                        }
+                        SettingCard(
+                            "一键清理",
+                            "普通清理：页面缓存 + 播放缓存；深度清理：再清图片缓存（下次进页面重新拉取）"
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TvChip("普通清理", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                    com.bobvane.hongguotv.data.Cache.clear(); com.bobvane.hongguotv.data.PlayCache.clear(context)
+                                    pageStats = com.bobvane.hongguotv.data.Cache.stats(); playStats = com.bobvane.hongguotv.data.PlayCache.stats(context)
+                                    imgStats = com.bobvane.hongguotv.data.ImageCache.stats(context)
+                                    st.showToast("已清理页面缓存与播放缓存")
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                TvChip("深度清理", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
+                                    com.bobvane.hongguotv.data.Cache.clear(); com.bobvane.hongguotv.data.PlayCache.clear(context)
+                                    com.bobvane.hongguotv.data.ImageCache.clear(context)
+                                    pageStats = com.bobvane.hongguotv.data.Cache.stats(); playStats = com.bobvane.hongguotv.data.PlayCache.stats(context)
+                                    imgStats = com.bobvane.hongguotv.data.ImageCache.stats(context)
+                                    st.showToast("已深度清理全部缓存")
+                                }
                             }
                         }
                     }
@@ -196,7 +227,8 @@ fun SettingsScreen(st: AppState) {
                             "红果短剧非官方 Android TV 客户端 · 与红果官方无关 · 仅个人自用 · 开源学习用途\n版本 v${com.bobvane.hongguotv.BuildConfig.VERSION_NAME.removePrefix("v")} · 仅 32 位 / 64 位通用 APK"
                         ) {
                             TvChip("检查更新", height = 38.dp, fontSize = 14.sp, horizontalPadding = 16.dp) {
-                                st.showToast("当前已是最新版本")
+                                st.showToast("正在检查更新…")
+                                st.requestUpdateCheck()
                             }
                         }
                         SettingCard("项目地址", "github.com/bobvane/hongguo-tv") {

@@ -99,7 +99,7 @@ private val PANEL_BG = Color(0x40111318)   // 75% 透明（更透）
 private enum class Popup { NONE, EP, QUALITY, SPEED }
 
 /** 已预缓存好的下一集：文件 + 码流列表 + 清晰度下标（切集时免解析、免缓冲，直接本地播放）。 */
-private data class Prefetched(val ep: Episode, val file: File, val streams: List<Stream>, val qi: Int)
+private data class Prefetched(val ep: Episode, val file: File, val streams: List<Stream>, val qi: Int, val cookie: String)
 
 /**
  * S2+ 播放页：resolvePlayback → 下载 MP4 → CencDecryptor 解密到本地缓存 → ExoPlayer 播放。
@@ -182,7 +182,9 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         val nxt = episodes.getOrNull(idx + 1) ?: return
         if (prefetched?.ep?.id == nxt.id && prefetched?.file?.exists() == true) return
         if (prefetchEpId == nxt.id && prefetchJob?.isActive == true) return
+        if (!PlayCache.hasFreeSpace(ctx)) return // 剩余空间 <100MB 不预取（参考爱奇艺）
         val qi = qualityIdx
+        val cookieAtStart = Prefs.sessionCookie
         prefetchEpId = nxt.id
         prefetchJob = scope.launch {
             runCatching {
@@ -200,7 +202,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     CencDecryptor.decrypt(enc, out, key)
                     enc.delete()
                 }
-                if (out.exists() && out.length() > 10_000) prefetched = Prefetched(nxt, out, list, qi2)
+                if (out.exists() && out.length() > 10_000) prefetched = Prefetched(nxt, out, list, qi2, cookieAtStart)
             }
             prefetchEpId = null
         }
@@ -211,7 +213,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false
         // 下一集已预缓存好：跳过网络解析与起播缓冲，直接本地播放（切集无停顿）
         val pf = prefetched
-        if (preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() && pf.file.length() > 10_000) {
+        if (preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() && pf.file.length() > 10_000 && pf.cookie == Prefs.sessionCookie) {
             epId = target.id; epNumber = target.number; curEp = target.id
             Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
             streams = pf.streams
@@ -226,7 +228,6 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             player.prepare()
             started = true
             player.playWhenReady = true
-            prefetchNext(target.id)
             prunePlayCache(target.id)
             return
         }
@@ -297,7 +298,6 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             }
             started = true
             player.playWhenReady = true
-            prefetchNext(target.id)
             prunePlayCache(target.id)
         } catch (t: Throwable) {
             if (token != loadToken) return
@@ -385,7 +385,6 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         if (ready) {
             delay(150)
             runCatching { playFocus.requestFocus() }
-            prefetchNext(epId)
         }
     }
 
@@ -396,6 +395,9 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 posMs = player.currentPosition
                 if (player.duration > 0) durMs = player.duration
                 if (tick % 10 == 0) Prefs.savePos(curEp, posMs)
+                val remain = durMs - posMs
+                // 参考腾讯 EpisodePreloadModule：剩余播放时间降到阈值内才预取下一集，避免起播就抢带宽
+                if (remain in 1..90_000L && epId.isNotBlank()) prefetchNext(epId)
             }
             tick++
             delay(500)

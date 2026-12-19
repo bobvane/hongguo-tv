@@ -49,6 +49,10 @@ object Prefs {
 
     fun logout() { sp.edit().remove("session_cookie").remove("user_id").remove("user_name").remove("user_avatar").remove("douyin_name").apply() }
 
+    var lastUpdateCheck: Long
+        get() = sp.getLong("last_update_check", 0L)
+        set(v) { sp.edit().putLong("last_update_check", v).apply() }
+
     var theme: String
         get() = sp.getString("theme", "light") ?: "light"
         set(v) { sp.edit().putString("theme", v).apply() }

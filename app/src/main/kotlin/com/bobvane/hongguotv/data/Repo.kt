@@ -152,10 +152,22 @@ object Repo {
         }
     }
 
+    /** 单条缓存最多保留前 30 张卡片（参考爱奇异找剧页把 EPG 裁到 15 条），防止缓存膨胀。 */
+    private fun trimItems(json: String, max: Int = 30): String = runCatching {
+        val o = JSONObject(json)
+        val arr = o.optJSONArray("items")
+        if (arr != null && arr.length() > max) {
+            val n = JSONArray()
+            for (i in 0 until max) n.put(arr.get(i))
+            o.put("items", n)
+        }
+        o.toString()
+    }.getOrDefault(json)
+
     private fun pageToJson(p: Page<SeriesSummary>): String {
         val o = JSONObject()
         val arr = JSONArray()
-        p.items.forEach { arr.put(it.toJson()) }
+        p.items.take(30).forEach { arr.put(it.toJson()) }
         o.put("items", arr)
         o.put("cursor", p.cursor)
         o.put("has_more", p.hasMore)
@@ -182,53 +194,58 @@ object Repo {
         ) { io { c().discover(DiscoverOptions(channel = channel)) } }
     }
 
-    suspend fun search(q: String, cursor: String? = null): Page<SeriesSummary> =
-        cached(
-            "search_${q}_${cursor.orEmpty()}", 5 * 60_000L,
+    suspend fun search(q: String, cursor: String? = null): Page<SeriesSummary> {
+        if (!cursor.isNullOrBlank()) return io { c().search(q, SearchOptions(cursor = cursor)) }
+        return cached(
+            "search_$q", 5 * 60_000L,
             { pageToJson(it) }, { pageFromJson(it) }
-        ) { io { c().search(q, SearchOptions(cursor = cursor)) } }
+        ) { io { c().search(q, SearchOptions(cursor = null)) } }
+    }
 
     suspend fun hotSearch(): HotSearch =
         cached("hotsearch", 30 * 60_000L, { it.toJson().toString() }, { HotSearch.fromJson(JSONObject(it)) }) {
             io { c().hotSearch() }
         }
 
-    suspend fun shortRank(content: String? = null, board: String? = null, cursor: String? = null): ShortRanking =
-        cached(
-            "rank_${content.orEmpty()}_${board.orEmpty()}_${cursor.orEmpty()}", 10 * 60_000L,
-            { it.toJson().toString() }, { ShortRanking.fromJson(JSONObject(it)) }
-        ) { io { c().shortRank(ShortRankQuery(content = content, board = board, cursor = cursor)) } }
+    suspend fun shortRank(content: String? = null, board: String? = null, cursor: String? = null): ShortRanking {
+        if (!cursor.isNullOrBlank()) return io { c().shortRank(ShortRankQuery(content = content, board = board, cursor = cursor)) }
+        return cached(
+            "rank_${content.orEmpty()}_${board.orEmpty()}", 10 * 60_000L,
+            { trimItems(it.toJson().toString()) }, { ShortRanking.fromJson(JSONObject(it)) }
+        ) { io { c().shortRank(ShortRankQuery(content = content, board = board, cursor = null)) } }
+    }
 
     suspend fun shortFilterPanel(genre: String = ""): List<FilterRow> =
         cached(
-            "filterpanel_${genre.ifBlank { "all" }}", 6 * 3600_000L,
+            "filterpanel_${genre.ifBlank { "all" }}", 48 * 3600_000L,
             { rows -> JSONArray(rows.map { it.toJson() }).toString() },
             { s -> val a = JSONArray(s); (0 until a.length()).map { FilterRow.fromJson(a.getJSONObject(it)) } }
         ) { io { c().shortFilterPanel(genre) } }
 
     suspend fun shortFilter(selections: Map<String, List<String>>?, cursor: String? = null): ShortFilterPage {
+        if (!cursor.isNullOrBlank()) return io { c().shortFilter(ShortFilterQuery(selections = selections, cursor = cursor)) }
         val selKey = selections?.toSortedMap()?.entries?.joinToString("&") { (k, v) -> "$k:${v.sorted().joinToString(",")}" }
             ?: "default"
         return cached(
-            "filter_${selKey}_${cursor.orEmpty()}", 10 * 60_000L,
-            { it.toJson().toString() }, { ShortFilterPage.fromJson(JSONObject(it)) }
-        ) { io { c().shortFilter(ShortFilterQuery(selections = selections, cursor = cursor)) } }
+            "filter_$selKey", 48 * 3600_000L, // 找剧筛选结果：参考爱奇艺 48 小时
+            { trimItems(it.toJson().toString()) }, { ShortFilterPage.fromJson(JSONObject(it)) }
+        ) { io { c().shortFilter(ShortFilterQuery(selections = selections, cursor = null)) } }
     }
 
     suspend fun newReleases(date: String? = null): NewReleasePage =
         cached(
-            "new_${date.orEmpty()}", 30 * 60_000L,
-            { it.toJson().toString() }, { NewReleasePage.fromJson(JSONObject(it)) }
+            "new_${date.orEmpty()}", 60 * 60_000L,
+            { trimItems(it.toJson().toString()) }, { NewReleasePage.fromJson(JSONObject(it)) }
         ) { io { c().newReleases(NewReleaseQuery(date = date)) } }
 
     suspend fun getSeries(id: String): Series =
-        cached("series_$id", 20 * 60_000L, { it.toJson().toString() }, { Series.fromJson(JSONObject(it)) }) {
+        cached("series_$id", 6 * 3600_000L, { it.toJson().toString() }, { Series.fromJson(JSONObject(it)) }) {
             io { c().getSeries(id) }
         }
 
     suspend fun listEpisodes(seriesId: String): List<Episode> =
         cached(
-            "eps_$seriesId", 30 * 60_000L,
+            "eps_$seriesId", 6 * 3600_000L,
             { eps -> JSONArray(eps.map { it.toJson() }).toString() },
             { s -> val a = JSONArray(s); (0 until a.length()).map { Episode.fromJson(a.getJSONObject(it)) } }
         ) { io { c().listEpisodes(seriesId).items } }
@@ -237,12 +254,12 @@ object Repo {
 
     /** 多季合集：返回该剧的季列表（单季剧时 seasons 只有一项）。 */
     suspend fun seasons(seriesId: String): Album =
-        cached("seasons_$seriesId", 6 * 3600_000L, { it.toJson().toString() }, { Album.fromJson(JSONObject(it)) }) {
+        cached("seasons_$seriesId", 24 * 3600_000L, { it.toJson().toString() }, { Album.fromJson(JSONObject(it)) }) {
             io { c().seasons(seriesId) }
         }
 
     suspend fun seriesRecommend(seriesId: String): Recommend =
-        cached("rec_$seriesId", 30 * 60_000L, { it.toJson().toString() }, { Recommend.fromJson(JSONObject(it)) }) {
+        cached("rec_$seriesId", 6 * 3600_000L, { it.toJson().toString() }, { Recommend.fromJson(JSONObject(it)) }) {
             io { c().seriesRecommend(seriesId) }
         }
 
@@ -280,6 +297,18 @@ object Repo {
     suspend fun subscribeList(): List<SubscribeItem> = io { c().subscribeList() }
 
     suspend fun msgCount(): Int = io { c().msgCount() }
+
+    /** 冷启动预热：后台把首页/找剧面板/首屏筛选/排行榜/新剧/热搜的首屏数据拉进缓存（进页即有内容）。 */
+    fun warmup() {
+        scope.launch {
+            runCatching { shortFilterPanel("") }
+            runCatching { discover() }
+            runCatching { shortFilter(null) }
+            runCatching { shortRank(null, null) }
+            runCatching { newReleases(null) }
+            runCatching { hotSearch() }
+        }
+    }
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 }

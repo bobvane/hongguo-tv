@@ -22,8 +22,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
-import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.data.Updater
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.bobvane.hongguotv.ui.FocusBus
+import com.bobvane.hongguotv.ui.TvButton
+import com.bobvane.hongguotv.ui.tvFocusOn
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.launch
+import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.TvTheme
@@ -60,6 +80,27 @@ fun App() {
             LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }
                 FocusBus.request("tab:home")
+                Repo.warmup()
+            }
+            // 启动自动检查更新（24 小时一次）+ 设置页手动「检查更新」
+            LaunchedEffect(st.updateRequest) {
+                val manual = st.updateRequest > 0
+                if (!manual && System.currentTimeMillis() - Prefs.lastUpdateCheck < 24L * 3600 * 1000) return@LaunchedEffect
+                st.updateChecking = true
+                st.updateErr = null
+                val res = Updater.check()
+                Prefs.lastUpdateCheck = System.currentTimeMillis()
+                st.updateChecking = false
+                res.onSuccess { info ->
+                    if (info != null) {
+                        st.updateInfo = info
+                        st.updatePct = -1
+                        st.updateVisible = true
+                        FocusBus.request("update:later")
+                    } else if (manual) st.showToast("当前已是最新版本")
+                }.onFailure {
+                    if (manual) { st.updateErr = it.message ?: it.toString(); st.updateVisible = true }
+                }
             }
             when (val r = st.route) {
                 Route.Home -> HomeScreen(st)
@@ -72,6 +113,7 @@ fun App() {
                 is Route.Detail -> DetailScreen(st, r)
                 is Route.Play -> PlayerScreen(st, r)
             }
+            UpdateDialog(st)
             st.toast?.let { msg ->
                 LaunchedEffect(msg) {
                     delay(1700)
@@ -83,6 +125,110 @@ fun App() {
                         .padding(horizontal = 22.dp, vertical = 11.dp)
                 ) {
                     Text(msg, color = c.inverseFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
+    val ctx = LocalContext.current
+    val c = LocalTvColors.current
+    val scope = rememberCoroutineScope()
+    if (!st.updateVisible) return
+    val info = st.updateInfo
+    Box(
+        Modifier.fillMaxSize().background(Color(0x99000000)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.width(620.dp).clip(RoundedCornerShape(20.dp)).background(c.surface)
+                .padding(horizontal = 26.dp, vertical = 22.dp)
+        ) {
+            if (info == null) {
+                // 手动检查失败等
+                Text("检查更新失败", fontSize = 20.sp, fontWeight = FontWeight.Black, color = c.text)
+                Spacer(Modifier.height(8.dp))
+                Text(st.updateErr ?: "网络异常，请稍后重试", fontSize = 14.sp, color = c.text2)
+                Spacer(Modifier.height(16.dp))
+                Row {
+                    TvButton("重试", onClick = {
+                        st.updateVisible = false; st.updateErr = null; st.requestUpdateCheck()
+                    }, primary = true)
+                    Spacer(Modifier.width(10.dp))
+                    TvButton("关闭", onClick = { st.dismissUpdate() })
+                }
+                return@Column
+            }
+            Text("发现新版本 v${info.version}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = c.text)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "当前版本 v${com.bobvane.hongguotv.BuildConfig.VERSION_NAME.removePrefix("v")}" +
+                    if (info.size > 0) " · 安装包 %.1f MB".format(info.size / 1048576.0) else "",
+                fontSize = 13.sp, color = c.text3
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                info.notes.ifBlank { "更新内容见 GitHub Release 页面。" },
+                fontSize = 13.sp, color = c.text2, lineHeight = 19.sp, maxLines = 10,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().height(180.dp).verticalScroll(rememberScrollState())
+            )
+            if (st.updateErr != null) {
+                Spacer(Modifier.height(8.dp))
+                Text("下载失败：${st.updateErr}", fontSize = 13.sp, color = c.accent, maxLines = 2)
+            }
+            Spacer(Modifier.height(10.dp))
+            if (st.updatePct in 0..100) {
+                Text(
+                    if (st.updatePct < 100) "正在下载更新 ${st.updatePct}%…" else "下载完成，正在打开安装器…",
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text
+                )
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.chip)) {
+                    Box(Modifier.fillMaxWidth(st.updatePct.coerceIn(0, 100) / 100f).height(6.dp).background(c.accent))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "若出现「未知来源应用」提示，请选择允许安装；覆盖安装即可保留数据。",
+                    fontSize = 12.sp, color = c.text3
+                )
+                Spacer(Modifier.height(8.dp))
+                TvButton("关闭", onClick = { st.dismissUpdate() })
+            } else if (st.updatePct == 101) {
+                Text("已下载完成，按提示在系统安装器中确认安装。", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text)
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    TvButton("再次打开安装器", onClick = {
+                        scope.launch {
+                            runCatching {
+                                val f = Updater.download(ctx, info) { }
+                                Updater.install(ctx, f)
+                            }
+                        }
+                    }, primary = true)
+                    Spacer(Modifier.width(10.dp))
+                    TvButton("关闭", onClick = { st.dismissUpdate() })
+                }
+            } else {
+                Row {
+                    TvButton("立即更新", onClick = {
+                        scope.launch {
+                            st.updateErr = null
+                            st.updatePct = 0
+                            runCatching { Updater.download(ctx, info) { p -> st.updatePct = p } }
+                                .onSuccess { f ->
+                                    st.updatePct = 101
+                                    runCatching { Updater.install(ctx, f) }
+                                        .onFailure { st.updateErr = it.message ?: it.toString() }
+                                }
+                                .onFailure { st.updateErr = it.message ?: it.toString(); st.updatePct = -1 }
+                        }
+                    }, primary = true, focusKey = "update:now")
+                    Spacer(Modifier.width(10.dp))
+                    TvButton("稍后", onClick = { st.dismissUpdate() }, focusKey = "update:later")
                 }
             }
         }
