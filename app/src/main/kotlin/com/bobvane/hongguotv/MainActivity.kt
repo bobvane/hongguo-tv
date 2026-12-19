@@ -11,8 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,10 +86,22 @@ fun App() {
                 FocusBus.request("tab:home")
                 Repo.warmup()
             }
-            // 启动自动检查更新（24 小时一次）+ 设置页手动「检查更新」
+            // 启动/回到前台自动检查更新（10 分钟内不重复请求；有新版立即弹窗）+ 设置页手动「检查更新」
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val obs = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        if (System.currentTimeMillis() - Prefs.lastUpdateCheck >= 10L * 60 * 1000) {
+                            st.requestUpdateCheck(manual = false)
+                        }
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
             LaunchedEffect(st.updateRequest) {
-                val manual = st.updateRequest > 0
-                if (!manual && System.currentTimeMillis() - Prefs.lastUpdateCheck < 24L * 3600 * 1000) return@LaunchedEffect
+                if (st.updateRequest == 0) return@LaunchedEffect
+                val manual = st.updateCheckManual
                 st.updateChecking = true
                 st.updateErr = null
                 val res = Updater.check()

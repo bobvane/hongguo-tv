@@ -39,7 +39,9 @@ class AppState(ctx: Context) {
     var updateChecking by mutableStateOf(false)
     var updatePct by mutableStateOf(-1)      // -1 未下载，0..100 下载进度，101 已下载准备安装
     var updateErr by mutableStateOf<String?>(null)
-    fun requestUpdateCheck() { updateRequest++ ; updateChecking = true }
+    var updateCheckManual by mutableStateOf(false)   // 手动点「检查更新」才提示"已是最新版本"
+        private set
+    fun requestUpdateCheck(manual: Boolean = true) { updateCheckManual = manual; updateRequest++; if (manual) updateChecking = true }
     fun dismissUpdate() { updateVisible = false }
     private val stack = mutableStateListOf<Route>()
 
