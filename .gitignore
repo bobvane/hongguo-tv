@@ -8,3 +8,6 @@ local.properties
 captures/
 *.keystore
 *.jks
+
+# 个人自用项目：固定发布签名（保证每次覆盖安装同签名）
+!keystore/hongguo-tv-release.jks
