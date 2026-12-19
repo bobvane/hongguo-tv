@@ -35,6 +35,7 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.CardGrid
 import com.bobvane.hongguotv.ui.CircleBtn
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.MediaCard
@@ -227,17 +228,14 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                     )
                     Spacer(Modifier.height(12.dp))
                     Column(Modifier.padding(horizontal = 43.dp)) {
-                        related.take(14).chunked(7).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                                row.forEach { x ->
-                                    MediaCard(
-                                        coverUrl = x.coverUrl, title = x.title,
-                                        badge = x.category.takeIf { it.isNotBlank() },
-                                        corner = if (x.episodeCount > 0) "全 ${x.episodeCount} 集" else null,
-                                        onClick = { st.go(Route.Detail(x.id, x.title)) }
-                                    )
-                                }
-                            }
+                        CardGrid(related.take(14)) { x ->
+                            MediaCard(
+                                coverUrl = x.coverUrl, title = x.title,
+                                badge = x.category.takeIf { it.isNotBlank() },
+                                corner = if (x.episodeCount > 0) "全 ${x.episodeCount} 集" else null,
+                                onClick = { st.go(Route.Detail(x.id, x.title)) },
+                                focusKey = "rel:${x.id}"
+                            )
                         }
                     }
                 }

@@ -37,6 +37,7 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.CardGrid
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.Route
@@ -157,12 +158,8 @@ private fun LocalFavs(favs: List<Fav>, st: AppState) {
         }
     } else {
         Column(Modifier.padding(horizontal = 43.dp).padding(top = 6.dp)) {
-            favs.chunked(7).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                    row.forEach { f ->
-                        MediaCard(coverUrl = f.cover, title = f.title, onClick = { st.go(Route.Detail(f.seriesId, f.title)) })
-                    }
-                }
+            CardGrid(favs) { f ->
+                MediaCard(coverUrl = f.cover, title = f.title, onClick = { st.go(Route.Detail(f.seriesId, f.title)) }, focusKey = "mfav:${f.seriesId}")
             }
         }
     }
@@ -181,15 +178,12 @@ private fun LocalHist(hist: List<Hist>, st: AppState, onCleared: () -> Unit) {
         }
     } else {
         Column(Modifier.padding(horizontal = 43.dp).padding(top = 6.dp)) {
-            hist.take(28).chunked(7).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                    row.forEach { h ->
-                        MediaCard(
-                            coverUrl = h.cover, title = h.title, corner = "第 ${h.epNumber} 集",
-                            onClick = { st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber)) }
-                        )
-                    }
-                }
+            CardGrid(hist.take(28)) { h ->
+                MediaCard(
+                    coverUrl = h.cover, title = h.title, corner = "第 ${h.epNumber} 集",
+                    onClick = { st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber)) },
+                    focusKey = "mhist:${h.seriesId}:${h.epId}"
+                )
             }
             Spacer(Modifier.height(4.dp))
             TvButton("清空历史", onClick = {
@@ -209,17 +203,14 @@ private fun CloudFavs(logged: Boolean, list: List<SeriesSummary>?, err: String?,
         list == null -> StateBox("正在加载云端收藏…")
         list.isEmpty() -> Box(Modifier.padding(horizontal = 43.dp).padding(top = 24.dp)) { Text("云端收藏为空", fontSize = 14.sp, color = c.text3) }
         else -> Column(Modifier.padding(horizontal = 43.dp).padding(top = 6.dp)) {
-            list.chunked(7).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                    row.forEach { s ->
-                        MediaCard(
-                            coverUrl = s.coverUrl, title = s.title,
-                            badge = s.category.takeIf { it.isNotBlank() },
-                            corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
-                            onClick = { st.go(Route.Detail(s.id, s.title)) }
-                        )
-                    }
-                }
+            CardGrid(list) { s ->
+                MediaCard(
+                    coverUrl = s.coverUrl, title = s.title,
+                    badge = s.category.takeIf { it.isNotBlank() },
+                    corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
+                    onClick = { st.go(Route.Detail(s.id, s.title)) },
+                    focusKey = "mcloud:${s.id}"
+                )
             }
         }
     }

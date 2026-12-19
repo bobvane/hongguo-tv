@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -298,6 +299,31 @@ fun Poster(
                 Modifier.align(Alignment.TopEnd).padding(8.dp)
                     .clip(RoundedCornerShape(50)).background(Color(0xB8111318)).padding(horizontal = 8.dp, vertical = 2.dp)
             ) { Text(corner, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** 自适应卡片网格：按可用宽度算每行能放几张（保持卡片原始尺寸，排不下就换行，绝不挤压）。 */
+@Composable
+fun <T> CardGrid(
+    items: List<T>,
+    modifier: Modifier = Modifier,
+    spacing: Dp = 13.dp,
+    cardWidth: Dp = 168.dp,
+    bottomPadding: Dp = 14.dp,
+    content: @Composable (T) -> Unit
+) {
+    BoxWithConstraints(modifier) {
+        val cols = maxOf(1, ((maxWidth + spacing) / (cardWidth + spacing)).toInt())
+        Column {
+            items.chunked(cols).forEach { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    modifier = Modifier.padding(bottom = bottomPadding)
+                ) {
+                    row.forEach { content(it) }
+                }
+            }
         }
     }
 }

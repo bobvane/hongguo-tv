@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.CardGrid
+import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.Route
@@ -62,12 +64,14 @@ fun NewScreen(st: AppState) {
 
     fun loadRecommend(cursor: String?) {
         if (cursor == null && rExpanded) return // 已翻页加载更多时不自动回到第一页
+        val anchor = if (cursor != null) rItems.lastOrNull()?.id else null
         scope.launch {
             if (cursor == null) { if (rItems.isEmpty()) rLoading = true; if (rItems.isEmpty()) rErr = null } else { rMore = true; rExpanded = true }
             runCatching { Repo.shortFilter(mapOf("sort" to listOf("online_time")), cursor) }
                 .onSuccess { p ->
                     rItems = if (cursor == null) p.items else rItems + p.items
                     rCursor = p.cursor; rHasMore = p.hasMore; rLoaded = true; rErr = null
+                    if (anchor != null) FocusBus.request("nrec:$anchor")
                 }
                 .onFailure { if (rItems.isEmpty()) rErr = it.message ?: it.toString() }
             rLoading = false; rMore = false
@@ -113,17 +117,14 @@ fun NewScreen(st: AppState) {
                 rLoaded && rItems.isEmpty() -> StateBox("暂无新剧")
                 else -> {
                     Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
-                        rItems.chunked(7).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                                row.forEach { s ->
-                                    MediaCard(
-                                        coverUrl = s.coverUrl, title = s.title,
-                                        badge = s.category.takeIf { it.isNotBlank() },
-                                        corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
-                                        onClick = { st.go(Route.Detail(s.id, s.title)) }
-                                    )
-                                }
-                            }
+                        CardGrid(rItems) { s ->
+                            MediaCard(
+                                coverUrl = s.coverUrl, title = s.title,
+                                badge = s.category.takeIf { it.isNotBlank() },
+                                corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
+                                onClick = { st.go(Route.Detail(s.id, s.title)) },
+                                focusKey = "nrec:${s.id}"
+                            )
                         }
                         if (rHasMore) {
                             TvButton(if (rMore) "加载中…" else "加载更多", onClick = { if (!rMore) loadRecommend(rCursor) }, height = 42.dp, fontSize = 15.sp)
@@ -153,10 +154,8 @@ fun NewScreen(st: AppState) {
                 page!!.items.isEmpty() -> StateBox("这一天暂无上新")
                 else -> {
                     Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
-                        page!!.items.chunked(7).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                                row.forEach { n -> NewCard(n) { st.go(Route.Detail(n.seriesId, n.title)) } }
-                            }
+                        CardGrid(page!!.items) { n ->
+                            NewCard(n, "ncal:${n.seriesId}") { st.go(Route.Detail(n.seriesId, n.title)) }
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -167,11 +166,12 @@ fun NewScreen(st: AppState) {
 }
 
 @Composable
-private fun NewCard(n: NewRelease, onClick: () -> Unit) {
+private fun NewCard(n: NewRelease, focusKey: String? = null, onClick: () -> Unit) {
     MediaCard(
         coverUrl = n.coverUrl,
         title = n.title,
         onClick = onClick,
+        focusKey = focusKey,
         badge = if (n.episodeCount > 0) "全 ${n.episodeCount} 集" else null,
         corner = if (n.online) "已上线" else "预约",
         foot = n.heat.takeIf { it.isNotBlank() },

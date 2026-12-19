@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.CardGrid
 import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.FocusInk
 import com.bobvane.hongguotv.ui.FocusYellow
@@ -174,11 +175,15 @@ fun FindScreen(st: AppState) {
 
     fun loadMore() {
         val cur = fCursor ?: return
+        val anchor = fItems.lastOrNull()?.id // 加载后焦点回到上一批的最后一张
         val q = if (sel.isEmpty()) null else sel.mapValues { listOf(it.value) }
         scope.launch {
             fMore = true; fExpanded = true
             runCatching { Repo.shortFilter(q, cur) }
-                .onSuccess { p -> fItems = fItems + p.items; fCursor = p.cursor; fHasMore = p.hasMore }
+                .onSuccess { p ->
+                    fItems = fItems + p.items; fCursor = p.cursor; fHasMore = p.hasMore
+                    if (anchor != null) FocusBus.request("fitem:$anchor")
+                }
                 .onFailure { st.showToast("加载失败：${it.message}") }
             fMore = false
         }
@@ -317,17 +322,14 @@ fun FindScreen(st: AppState) {
                             TvButton("退出搜索", onClick = { submitted = ""; query = ""; FocusBus.request("find:searchbtn") }, height = 34.dp, fontSize = 13.sp)
                         }
                         Spacer(Modifier.height(10.dp))
-                        list.chunked(7).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                                row.forEach { s ->
-                                    MediaCard(
-                                        coverUrl = s.coverUrl, title = s.title,
-                                        badge = s.category.takeIf { it.isNotBlank() },
-                                        corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
-                                        onClick = { st.go(Route.Detail(s.id, s.title)) }
-                                    )
-                                }
-                            }
+                        CardGrid(list) { s ->
+                            MediaCard(
+                                coverUrl = s.coverUrl, title = s.title,
+                                badge = s.category.takeIf { it.isNotBlank() },
+                                corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
+                                onClick = { st.go(Route.Detail(s.id, s.title)) },
+                                focusKey = "sitem:${s.id}"
+                            )
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -343,17 +345,14 @@ fun FindScreen(st: AppState) {
                     Column(Modifier.padding(horizontal = 43.dp).padding(top = 10.dp)) {
                         Text("筛选结果 · 已加载 ${fItems.size} 部", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
                         Spacer(Modifier.height(10.dp))
-                        fItems.chunked(7).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                                row.forEach { s ->
-                                    MediaCard(
-                                        coverUrl = s.coverUrl, title = s.title,
-                                        badge = s.category.takeIf { it.isNotBlank() },
-                                        corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
-                                        onClick = { st.go(Route.Detail(s.id, s.title)) }
-                                    )
-                                }
-                            }
+                        CardGrid(fItems) { s ->
+                            MediaCard(
+                                coverUrl = s.coverUrl, title = s.title,
+                                badge = s.category.takeIf { it.isNotBlank() },
+                                corner = if (s.episodeCount > 0) "全 ${s.episodeCount} 集" else null,
+                                onClick = { st.go(Route.Detail(s.id, s.title)) },
+                                focusKey = "fitem:${s.id}"
+                            )
                         }
                         if (fHasMore) {
                             TvButton(
