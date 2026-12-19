@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.TvTheme
@@ -55,6 +56,11 @@ fun App() {
         Box(Modifier.fillMaxSize().background(c.bg)) {
             // 先注册全局返回；各页面内部的 BackHandler（如播放页弹窗/错误框）注册更晚，优先响应
             BackHandler(enabled = st.canGoBack || st.route != Route.Home) { st.back() }
+            // 冷启动把焦点放到顶部「首页」标签，遥控器一按就有定位
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                FocusBus.request("tab:home")
+            }
             when (val r = st.route) {
                 Route.Home -> HomeScreen(st)
                 Route.Find -> FindScreen(st)

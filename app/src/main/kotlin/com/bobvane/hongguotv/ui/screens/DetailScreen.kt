@@ -93,7 +93,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
             Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 43.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleBtn("‹") { st.back() }
+            CircleBtn("‹", focusKey = "top:back") { st.back() }
             Spacer(Modifier.width(12.dp))
             Text("详情", fontSize = 17.sp, color = c.text2, fontWeight = FontWeight.Bold)
         }

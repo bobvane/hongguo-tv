@@ -118,7 +118,7 @@ fun LoginScreen(st: AppState) {
             Modifier.padding(horizontal = 43.dp).padding(top = 16.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CircleBtn("‹") { st.back() }
+            CircleBtn("‹", focusKey = "top:back") { st.back() }
             Spacer(Modifier.width(14.dp))
             Text("抖音扫码登录", fontSize = 26.sp, fontWeight = FontWeight.Black, color = c.text)
         }

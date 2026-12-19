@@ -191,6 +191,7 @@ private fun LocalHist(hist: List<Hist>, st: AppState, onCleared: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             TvButton("清空历史", onClick = {
                 Prefs.clearHistory(); onCleared(); st.showToast("已清空本机历史")
+                com.bobvane.hongguotv.ui.FocusBus.request("tab:mine")
             }, height = 38.dp, fontSize = 14.sp)
         }
     }

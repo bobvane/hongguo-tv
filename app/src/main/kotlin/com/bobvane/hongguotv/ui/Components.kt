@@ -20,11 +20,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -47,10 +53,31 @@ class TvFocus internal constructor(val modifier: Modifier, val focused: Boolean)
 
 /** 焦点态 + 点击（放大、投影、聚焦描边）；返回 modifier 与当前是否聚焦，供调用方切换底色/字色。 */
 @Composable
-fun tvFocus(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): TvFocus {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+fun tvFocus(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): TvFocus =
+    tvFocusOn(shape, null, onClick)
+
+/** 带 focusKey 的焦点控件：页面/标签切换后，FocusBus 按 key 把焦点送回这里（遥控定位原地不动）。 */
+@Composable
+fun tvFocusOn(shape: Shape, focusKey: String?, onClick: () -> Unit): TvFocus {
+    val requester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    if (focusKey != null) {
+        LaunchedEffect(focusKey, FocusBus.pending) {
+            if (FocusBus.pending != focusKey) return@LaunchedEffect
+            // 新页面刚组合时节点可能还没 attach，或被旧页面的焦点清理冲掉：连续几帧请求并确认到位
+            repeat(12) {
+                kotlinx.coroutines.delay(80)
+                runCatching { requester.requestFocus() }
+                if (focused) {
+                    FocusBus.consume(focusKey)
+                    return@LaunchedEffect
+                }
+            }
+        }
+    }
     val m = Modifier
+        .then(if (focusKey != null) Modifier.focusRequester(requester) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
         .graphicsLayer {
             val s = if (focused) 1.06f else 1f
             scaleX = s; scaleY = s
@@ -60,7 +87,7 @@ fun tvFocus(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): TvFo
         }
         .then(if (focused) Modifier.border(3.dp, FocusInk, shape) else Modifier)
         .clip(shape)
-        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     return TvFocus(m, focused)
 }
 
@@ -76,10 +103,11 @@ fun TvButton(
     primary: Boolean = false,
     modifier: Modifier = Modifier,
     height: Dp = 44.dp,
-    fontSize: TextUnit = 16.sp
+    fontSize: TextUnit = 16.sp,
+    focusKey: String? = null
 ) {
     val c = LocalTvColors.current
-    val f = tvFocus(RoundedCornerShape(50), onClick)
+    val f = tvFocusOn(RoundedCornerShape(50), focusKey, onClick)
     Box(
         modifier
             .then(f.modifier)
@@ -107,9 +135,9 @@ fun TvButton(
 }
 
 @Composable
-fun CircleBtn(label: String, size: Dp = 38.dp, onClick: () -> Unit) {
+fun CircleBtn(label: String, size: Dp = 38.dp, focusKey: String? = null, onClick: () -> Unit) {
     val c = LocalTvColors.current
-    val f = tvFocus(CircleShape, onClick)
+    val f = tvFocusOn(CircleShape, focusKey, onClick)
     Box(
         Modifier.size(size).then(f.modifier).background(if (f.focused) FocusYellow else c.chip),
         contentAlignment = Alignment.Center
@@ -129,10 +157,11 @@ fun TvChip(
     fontSize: TextUnit = 14.sp,
     shape: Shape = RoundedCornerShape(50),
     horizontalPadding: Dp = 15.dp,
+    focusKey: String? = null,
     onClick: () -> Unit
 ) {
     val c = LocalTvColors.current
-    val f = tvFocus(shape, onClick)
+    val f = tvFocusOn(shape, focusKey, onClick)
     Box(
         modifier
             .then(if (width != null) Modifier.width(width) else Modifier)
@@ -191,7 +220,7 @@ fun TopBar(st: AppState) {
         Spacer(Modifier.width(18.dp))
         tabs.forEach { (key, label) ->
             val selected = st.tab == key
-            val f = tvFocus(RoundedCornerShape(50)) { st.tabTo(key) }
+            val f = tvFocusOn(RoundedCornerShape(50), "tab:$key") { st.tabTo(key) }
             Box(
                 Modifier
                     .padding(horizontal = 2.dp)
@@ -218,9 +247,9 @@ fun TopBar(st: AppState) {
             }
         }
         Spacer(Modifier.weight(1f))
-        TvButton("◐ ${if (st.theme == "light") "白" else "灰"}色主题", onClick = { st.toggleTheme() }, height = 38.dp, fontSize = 14.sp)
+        TvButton("◐ ${if (st.theme == "light") "白" else "灰"}色主题", onClick = { st.toggleTheme() }, height = 38.dp, fontSize = 14.sp, focusKey = "top:theme")
         Spacer(Modifier.width(8.dp))
-        CircleBtn("⚙") { st.tabTo("settings") }
+        CircleBtn("⚙", focusKey = "top:settings") { st.tabTo("settings") }
     }
 }
 
@@ -231,10 +260,11 @@ fun Poster(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     badge: String? = null,
-    corner: String? = null
+    corner: String? = null,
+    focusKey: String? = null
 ) {
     val shape = RoundedCornerShape(12.dp)
-    val f = tvFocus(shape, onClick)
+    val f = tvFocusOn(shape, focusKey, onClick)
     Box(modifier.size(127.dp, 167.dp).then(f.modifier).background(LocalTvColors.current.bg2)) {
         AsyncImage(
             model = coverUrl,
@@ -285,11 +315,12 @@ fun MediaCard(
     corner: String? = null,
     foot: String? = null,
     subtitle: String? = null,
-    tags: List<String> = emptyList()
+    tags: List<String> = emptyList(),
+    focusKey: String? = null
 ) {
     val c = LocalTvColors.current
     val shape = RoundedCornerShape(12.dp)
-    val f = tvFocus(shape, onClick)
+    val f = tvFocusOn(shape, focusKey, onClick)
     Column(modifier.width(width)) {
         Box(Modifier.fillMaxWidth().height(coverHeight).then(f.modifier).clip(RoundedCornerShape(12.dp)).background(c.bg2)) {
             AsyncImage(

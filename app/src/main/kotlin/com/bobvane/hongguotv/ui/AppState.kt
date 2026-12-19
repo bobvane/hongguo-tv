@@ -34,6 +34,19 @@ class AppState(ctx: Context) {
 
     val canGoBack: Boolean get() = stack.isNotEmpty()
 
+    /** 每个页面默认的焦点落点（页面切换后自动把黄色焦点送回这里，不靠用户再按方向键）。 */
+    private fun focusKeyFor(r: Route): String? = when (r) {
+        Route.Home -> "tab:home"
+        Route.Find -> "tab:find"
+        Route.Rank -> "tab:rank"
+        Route.New -> "tab:new"
+        Route.Mine -> "tab:mine"
+        Route.Settings -> "top:settings"
+        Route.Login -> "top:back"
+        is Route.Detail -> "top:back"
+        is Route.Play -> null // 播放页无常规焦点控件，遥控器左右直接操作播放器
+    }
+
     fun tabTo(key: String) {
         stack.clear()
         tab = key
@@ -46,16 +59,20 @@ class AppState(ctx: Context) {
             "login" -> Route.Login
             else -> Route.Home
         }
+        focusKeyFor(route)?.let { FocusBus.request(it) }
     }
 
     fun go(r: Route) {
         stack.add(route)
         route = r
+        focusKeyFor(r)?.let { FocusBus.request(it) }
     }
 
     fun back() {
         if (stack.isNotEmpty()) {
-            route = stack.removeAt(stack.size - 1)
+            val r = stack.removeAt(stack.size - 1)
+            route = r
+            focusKeyFor(r)?.let { FocusBus.request(it) }
         } else if (route != Route.Home) {
             tabTo("home")
         }

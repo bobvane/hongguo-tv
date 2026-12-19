@@ -39,6 +39,7 @@ import coil.compose.AsyncImage
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.FocusInk
+import com.bobvane.hongguotv.ui.tvFocusOn
 import com.bobvane.hongguotv.ui.FocusYellow
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.Route
@@ -135,7 +136,8 @@ fun RankScreen(st: AppState) {
                 contents.forEach { ct ->
                     TvChip(
                         ct.name, selected = ct.id == contentId, height = 38.dp, fontSize = 15.sp,
-                        horizontalPadding = 16.dp, shape = RoundedCornerShape(10.dp)
+                        horizontalPadding = 16.dp, shape = RoundedCornerShape(10.dp),
+                        focusKey = "rank:content:${ct.id}"
                     ) {
                         if (contentId != ct.id) {
                             contentId = ct.id
@@ -156,7 +158,7 @@ fun RankScreen(st: AppState) {
             ) {
                 boards.forEach { b ->
                     val selected = b.id == boardId
-                    val f = tvFocus(RoundedCornerShape(10.dp)) { boardId = b.id }
+                    val f = tvFocusOn(RoundedCornerShape(10.dp), "rank:board:${b.id}") { boardId = b.id }
                     Box(
                         Modifier.fillMaxWidth().then(f.modifier)
                             .background(
@@ -225,7 +227,7 @@ private var itemLoadedFor: String = ""
 private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
     val c = LocalTvColors.current
     val shape = RoundedCornerShape(14.dp)
-    val f = tvFocus(shape, onClick)
+    val f = tvFocusOn(shape, null, onClick)
     val ink = if (f.focused) FocusInk else c.text
     val ink2 = if (f.focused) FocusInk else c.text2
     Row(

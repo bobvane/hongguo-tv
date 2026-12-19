@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.ResBadge
@@ -306,9 +307,11 @@ fun FindScreen(st: AppState) {
                                         if (row.options.size > 12) {
                                             TvChip(
                                                 if (showAll) "收起" else "更多 ${row.options.size}",
-                                                height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp
+                                                height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp,
+                                                focusKey = "find:row:${row.key}:expand"
                                             ) {
                                                 expanded = if (showAll) expanded - row.key else expanded + row.key
+                                                FocusBus.request("find:row:${row.key}:expand")
                                             }
                                         }
                                     }
