@@ -1,0 +1,779 @@
+diff --git a/adapters/httptransport/transport.go b/adapters/httptransport/transport.go
+index 4f8870a..16153f7 100644
+--- a/adapters/httptransport/transport.go
++++ b/adapters/httptransport/transport.go
+@@ -86,8 +86,13 @@ func (t *Transport) Do(ctx context.Context, req *sdk.Request) (*sdk.Response, er
+ // guestCookieAllowed 只放行 SDK 为匿名设备构造的 Cookie；
+ // 账号 Cookie（包括 session）一律拒绝。
+ func guestCookieAllowed(value string) bool {
+-	lower := strings.ToLower(value)
+-	if strings.Contains(lower, "session") || strings.Contains(lower, "odin_tt") {
++	// 红果TV fork：允许两类 cookie：
++	//  1) 游客 cookie（install_id + ttreq + passport_csrf_token）
++	//  2) 登录后的账号 cookie（含 sessionid / sid_tt / uid_tt），可叠加在游客 cookie 后面
++	if strings.Contains(value, "sessionid=") || strings.Contains(value, "uid_tt=") || strings.Contains(value, "sid_tt=") {
++		return true
++	}
++	if strings.Contains(strings.ToLower(value), "session") || strings.Contains(strings.ToLower(value), "odin_tt") {
+ 		return false
+ 	}
+ 	return strings.Contains(value, "passport_csrf_token=;") &&
+diff --git a/bindings/internal/dispatch/dispatch.go b/bindings/internal/dispatch/dispatch.go
+index 244dfb5..f813321 100644
+--- a/bindings/internal/dispatch/dispatch.go
++++ b/bindings/internal/dispatch/dispatch.go
+@@ -28,6 +28,8 @@ type Config struct {
+ 	// SignerURL、SignerToken 见 sdk.Options：设置后由 openhongguo-signer 签名。
+ 	SignerURL   string `json:"signerUrl"`
+ 	SignerToken string `json:"signerToken"`
++	// SessionCookie 是登录后的 Cookie 头；空表示匿名。
++	SessionCookie string `json:"sessionCookie"`
+ }
+ 
+ // ParseConfig 解码 raw；raw 为空时返回零值。
+@@ -52,6 +54,7 @@ func (cfg Config) Apply(opts *sdk.Options) {
+ 	opts.Device = cfg.Device
+ 	opts.SignerURL = cfg.SignerURL
+ 	opts.SignerToken = cfg.SignerToken
++	opts.SessionCookie = cfg.SessionCookie
+ }
+ 
+ // method 是一个可按名字调用的 SDK 方法：args 是参数数组的各项。
+@@ -197,6 +200,36 @@ var methods = map[string]method{
+ 	"resetDevice": func(ctx context.Context, c *sdk.Client, _ []json.RawMessage) (any, error) {
+ 		return nil, c.ResetDevice(ctx)
+ 	},
++	// ---- 抖音扫码登录 & 账号接口（红果 TV 端扩展） ----
++	"dyQrStart": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		return sdk.DyQrStart(ctx)
++	},
++	"dyQrPoll": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		var token, state string
++		if err := args2(a, &token, &state); err != nil {
++			return nil, err
++		}
++		return sdk.DyQrPoll(ctx, token, state)
++	},
++	"dyBind": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		var code, state string
++		if err := args2(a, &code, &state); err != nil {
++			return nil, err
++		}
++		return sdk.DyBind(ctx, code, state)
++	},
++	"userInfo": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		return c.UserInfo(ctx)
++	},
++	"favoriteSeries": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		return c.FavoriteSeries(ctx)
++	},
++	"subscribeList": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		return c.SubscribeList(ctx)
++	},
++	"msgCount": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
++		return c.MsgCount(ctx)
++	},
+ }
+ 
+ // Methods 返回全部方法名，按字母排序。
+diff --git a/bindings/mobile/core/go.sum b/bindings/mobile/core/go.sum
+index 9725c47..274c7d2 100644
+--- a/bindings/mobile/core/go.sum
++++ b/bindings/mobile/core/go.sum
+@@ -1,11 +1,17 @@
+ github.com/google/go-cmp v0.6.0 h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=
+ github.com/google/go-cmp v0.6.0/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
++github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
++golang.org/x/exp/shiny v0.0.0-20261009195045-ca0d7ba23607/go.mod h1:LjwWUAy73DRPU6z93L7ykfRhO3biQRlb+dRIYvdwhs8=
++golang.org/x/image v0.47.0/go.mod h1:IkN5o4A7vq55vXN8FWjjnhg9Rs2GOtffqsSi9mWAKYE=
+ golang.org/x/mobile v0.0.0-20261011034528-197770444867 h1:rav73cdd7OQUPgt1aIFbZQTiPNnjfueKXvfOiLCY0Ss=
+ golang.org/x/mobile v0.0.0-20261011034528-197770444867/go.mod h1:HR/iBzuQmVTl/us733QPwrqHp43a8m9ZLgyKXD3ST6U=
+ golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg=
+ golang.org/x/mod v0.42.0/go.mod h1:u5fzIrRInkL8MaO1cbRkUHT64v303YIT5KEqpNr7jRs=
++golang.org/x/net v0.61.0/go.mod h1:WgDCOTH8iwtB66T4/GfI94AHo/hhdb7Hah9NDseQfiI=
+ golang.org/x/sync v0.24.0 h1:iqiDrGoDgyuvAKrhLQthUEzU/R378N78gXbBjxed7oA=
+ golang.org/x/sync v0.24.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=
++golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
++golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a/go.mod h1:i+ivNqjDnTF3WTElsdk5g9V5DTSBYgdNo7xTU9SDwYA=
+ golang.org/x/tools v0.52.0 h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs=
+ golang.org/x/tools v0.52.0/go.mod h1:ItcP5UNaVGG+Yc4eIYmaFLNJ4soEopkx5Y2d4lcEurs=
+ golang.org/x/tools/go/expect v0.1.1-deprecated h1:jpBZDwmgPhXsKZC6WhL20P4b/wmnpsEAGHaNy0n/rJM=
+diff --git a/internal/protocol/sign/gorgon.go b/internal/protocol/sign/gorgon.go
+index 9364ed8..c430326 100644
+--- a/internal/protocol/sign/gorgon.go
++++ b/internal/protocol/sign/gorgon.go
+@@ -32,7 +32,7 @@ func xGorgon(query string, body []byte, hasBody bool, khronos, random uint32) st
+ 
+ // xGorgonFlags builds x-gorgon. flags is x-medusa's message field 10: its
+ // first two bytes key the cipher and are sent as bytes 4 and 5 (08 00 under
+-// the emulator, 04 05 on a device; v04.06.04 used 40 01).
++// the emulator, 00 00 on a clean device; v04.06.04 used 40 01).
+ func xGorgonFlags(query string, body []byte, hasBody bool, khronos, random uint32, flags []byte) string {
+ 	queryMD5 := md5Raw([]byte(query))
+ 	bodyMD5 := [16]byte{}
+diff --git a/internal/protocol/sign/medusa_device.go b/internal/protocol/sign/medusa_device.go
+index f492052..61a645c 100644
+--- a/internal/protocol/sign/medusa_device.go
++++ b/internal/protocol/sign/medusa_device.go
+@@ -40,9 +40,11 @@ const (
+ 
+ var (
+ 	medusaEmulatorFlags = []byte{0x08, 0, 0, 0, 0, 0, 0, 0}
+-	// medusaDeviceFlags is message field 10 on a real device. Its first two
+-	// bytes are also bytes 4 and 5 of x-gorgon.
+-	medusaDeviceFlags = []byte{0x04, 0x05, 0, 0, 0, 0, 0, 0}
++	// medusaDeviceFlags is message field 10 on a clean real device. Its first
++	// two bytes are also bytes 4 and 5 of x-gorgon. Non-zero risk bits (such
++	// as 0x04 0x05 from an instrumented capture device) cause detail/batch and
++	// playback endpoints to answer with an empty 200 body since Dec 2026.
++	medusaDeviceFlags = []byte{0, 0, 0, 0, 0, 0, 0, 0}
+ )
+ 
+ // flags is message field 10.
+diff --git a/internal/protocol/sign/medusa_device_test.go b/internal/protocol/sign/medusa_device_test.go
+index f1b1f67..7eb0948 100644
+--- a/internal/protocol/sign/medusa_device_test.go
++++ b/internal/protocol/sign/medusa_device_test.go
+@@ -72,7 +72,7 @@ func TestGorgonFlags(t *testing.T) {
+ 		t.Fatalf("emulator flags changed x-gorgon: %s != %s", got, emulator)
+ 	}
+ 	device, _ := hex.DecodeString(xGorgonFlags("a=1", nil, false, 1763460000, 0x1234, medusaDeviceFlags))
+-	if device[4] != 0x04 || device[5] != 0x05 {
++	if device[4] != 0x00 || device[5] != 0x00 {
+ 		t.Fatalf("flag bytes = %x", device[4:6])
+ 	}
+ 	if hex.EncodeToString(device[6:]) == emulator[12:] {
+@@ -83,7 +83,7 @@ func TestGorgonFlags(t *testing.T) {
+ func TestSignedRequestsUseTheDeviceLayout(t *testing.T) {
+ 	pairs := [][2]string{{"device_type", "23127PN0CC"}, {"device_brand", "Xiaomi"}, {"os_version", "14"}, {"version_name", "7.4.3.32"}, {"device_id", "1234567890123456"}}
+ 	_, headers := SignGET(pairs, 1763460000138, "1234567890123456", "7.4.3.32", nil)
+-	if g := headers["x-gorgon"]; g[8:12] != "0405" {
++	if g := headers["x-gorgon"]; g[8:12] != "0000" {
+ 		t.Fatalf("x-gorgon = %s", g)
+ 	}
+ }
+diff --git a/internal/protocol/sign/playback.go b/internal/protocol/sign/playback.go
+index 6a75d6b..b2466a8 100644
+--- a/internal/protocol/sign/playback.go
++++ b/internal/protocol/sign/playback.go
+@@ -49,10 +49,9 @@ var (
+ )
+ 
+ // SignPlaybackPOST signs the video_model request. It is SignPOST plus real
+-// x-argus and x-ladon headers, and it drops x-medusa: when the account-style
+-// Medusa header rides along with a valid 551 envelope the live service answers
+-// playback with an empty 200 body, while removing it returns the full model
+-// (observed 2026-11-10). Account and non-playback requests keep their Medusa.
++// x-argus and x-ladon headers while retaining x-medusa: since 2026-11-23 the
++// service requires x-medusa on playback requests (dropping it returns an empty
++// 200 body) and accepts it alongside a 551 envelope when device flags are clean.
+ func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, body []byte, entropy *Entropy) (string, map[string]string) {
+ 	query, headers := signRequest(path, pairs, nowMillis, deviceID, versionName, body, entropy)
+ 	// signRequest may bump khronos by a few milliseconds to pick an F13 branch,
+@@ -66,7 +65,6 @@ func SignPlaybackPOST(path string, pairs [][2]string, nowMillis int64, deviceID,
+ 	aid := playbackAID(query)
+ 	headers["x-argus"] = argusHeader(query, bodyMD5, ts, randUint32(), aid, queryValue(query, "device_id"), queryValue(query, "iid"))
+ 	headers["x-ladon"] = ladonHeader(ts, randUint32(), aid)
+-	delete(headers, "x-medusa")
+ 	return query, headers
+ }
+ 
+@@ -85,8 +83,12 @@ func argusHeader(query string, bodyMD5 [16]byte, ts, nonce uint32, aid, deviceID
+ 	counters := concat(
+ 		pbVarint(1, 1), pbVarint(2, 1), pbVarint(3, 1), pbVarint(7, 0xc792eccc),
+ 	)
++	deviceModel := queryValue(query, "device_type")
++	if deviceModel == "" {
++		deviceModel = "NX551J"
++	}
+ 	device := concat(
+-		pbString(1, "NX551J"), pbVarint(2, 8196), pbVarint(4, 0x80e0d800),
++		pbString(1, deviceModel), pbVarint(2, 8196), pbVarint(4, 0x80e0d800),
+ 	)
+ 	bean := concat(
+ 		pbVarint(1, 1077940818),
+diff --git a/internal/protocol/sign/playback_test.go b/internal/protocol/sign/playback_test.go
+index fc840fc..27175c8 100644
+--- a/internal/protocol/sign/playback_test.go
++++ b/internal/protocol/sign/playback_test.go
+@@ -128,8 +128,8 @@ func TestSignPlaybackPOSTShape(t *testing.T) {
+ 	body := []byte(`{"req_type":1}`)
+ 	_, headers := SignPlaybackPOST("/novel/player/video_model/v1/", pairs, 1_700_000_000_123, "7000000000000000001", "7.3.9.32", body, ent)
+ 
+-	if _, ok := headers["x-medusa"]; ok {
+-		t.Fatal("playback request must not carry x-medusa")
++	if headers["x-medusa"] == "" {
++		t.Fatal("playback request must carry x-medusa")
+ 	}
+ 	for _, h := range []string{"x-argus", "x-ladon", "x-gorgon", "x-helios", "x-khronos"} {
+ 		if headers[h] == "" {
+@@ -145,3 +145,13 @@ func TestSignPlaybackPOSTShape(t *testing.T) {
+ 		t.Fatal("POST must keep x-ss-stub")
+ 	}
+ }
++
++func TestArgusBindsDeviceTypeWhenPresent(t *testing.T) {
++	const baseQuery = "aid=8662&device_id=7000000000000000001&iid=7000000000000000002&version_name=7.4.3.32&ts=1700000000"
++	body := []byte(`{"video_id":"7543196048185887806"}`)
++	fallback := testArgus(baseQuery, body, 1_700_000_000, 7)
++	explicit := testArgus(baseQuery+"&device_type=23127PN0CC", body, 1_700_000_000, 7)
++	if explicit == fallback {
++		t.Fatal("argus ignored query device_type")
++	}
++}
+diff --git a/internal/protocol/sign/request.go b/internal/protocol/sign/request.go
+index 6f62c95..b7a0b21 100644
+--- a/internal/protocol/sign/request.go
++++ b/internal/protocol/sign/request.go
+@@ -19,6 +19,11 @@ func SignGET(pairs [][2]string, nowMillis int64, deviceID, versionName string, e
+ 	return signRequest("/reading/bookapi/search/tab/v", pairs, nowMillis, deviceID, versionName, nil, entropy)
+ }
+ 
++// SignGETPath is SignGET for an arbitrary path.
++func SignGETPath(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, entropy *Entropy) (string, map[string]string) {
++	return signRequest(path, pairs, nowMillis, deviceID, versionName, nil, entropy)
++}
++
+ // SignPOST signs one JSON body. The returned headers include the body stub.
+ // The caller must send the same body bytes that were signed.
+ func SignPOST(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, body []byte, entropy *Entropy) (string, map[string]string) {
+diff --git a/sdk/account.go b/sdk/account.go
+new file mode 100644
+index 0000000..35536c1
+--- /dev/null
++++ b/sdk/account.go
+@@ -0,0 +1,196 @@
++package sdk
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/url"
++	"strconv"
++	"sync"
++
++	"github.com/beilunyang/openhongguo/internal/protocol"
++	"github.com/beilunyang/openhongguo/internal/protocol/sign"
++)
++
++// simpleJar 是最小的 http.CookieJar：按名字存 cookie，忽略域名/路径。
++type simpleJar struct {
++	mu    sync.Mutex
++	store map[string]*http.Cookie
++}
++
++func newSimpleJar() *simpleJar { return &simpleJar{store: map[string]*http.Cookie{}} }
++
++func (j *simpleJar) SetCookies(_ *url.URL, cookies []*http.Cookie) {
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	for _, c := range cookies {
++		cc := *c
++		j.store[c.Name] = &cc
++	}
++}
++
++func (j *simpleJar) Cookies(_ *url.URL) []*http.Cookie { return j.cookies(nil) }
++
++func (j *simpleJar) cookies(_ *url.URL) []*http.Cookie {
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	out := make([]*http.Cookie, 0, len(j.store))
++	for _, c := range j.store {
++		out = append(out, c)
++	}
++	return out
++}
++
++// signedAccountGet 发一个带匿名设备签名 + 账号 cookie 的 GET 请求。
++func (c *Client) signedAccountGet(ctx context.Context, path string, extras [][2]string) ([]byte, error) {
++	return withFreshDevice(ctx, c, false, func(ctx context.Context) ([]byte, error) {
++		p, err := c.ensureGuest(ctx)
++		if err != nil {
++			return nil, err
++		}
++		pairs := append(protocol.DeviceQueryPairs(c.identity(p)), extras...)
++		ticket := c.clock().UnixMilli()
++		rawQuery, headers := sign.SignGETPath(path, pairs, ticket, p.DeviceID, protocol.VersionName, nil)
++		raw, _, err := c.doRaw(ctx, "GET", c.apiOrigin+path+"?"+rawQuery, anonymousHeaders(c, p, ticket, headers), nil)
++		return raw, err
++	})
++}
++
++// UserInfo 返回当前登录账号的资料（/reading/user/info/v1/）。
++func (c *Client) UserInfo(ctx context.Context) (map[string]any, error) {
++	raw, err := c.signedAccountGet(ctx, "/reading/user/info/v1/", nil)
++	if err != nil {
++		return nil, err
++	}
++	var parsed struct {
++		Code int            `json:"code"`
++		Msg  string         `json:"message"`
++		Data map[string]any `json:"data"`
++	}
++	if err := json.Unmarshal(raw, &parsed); err != nil {
++		return nil, err
++	}
++	if parsed.Code != 0 {
++		return nil, fmt.Errorf("biz error code=%d msg=%s", parsed.Code, parsed.Msg)
++	}
++	return parsed.Data, nil
++}
++
++// FavoriteSeries 返回云端收藏的剧（bookshelf/video/list → GetSeriesBatch）。
++func (c *Client) FavoriteSeries(ctx context.Context) ([]map[string]any, error) {
++	raw, err := c.signedAccountGet(ctx, "/reading/bookapi/bookshelf/video/list/v1/", [][2]string{{"count", "100"}, {"offset", "0"}})
++	if err != nil {
++		return nil, err
++	}
++	var parsed struct {
++		Code int    `json:"code"`
++		Msg  string `json:"message"`
++		Data struct {
++			List []struct {
++				SeriesID string `json:"series_id"`
++			} `json:"video_shelf_info"`
++		} `json:"data"`
++	}
++	if err := json.Unmarshal(raw, &parsed); err != nil {
++		return nil, err
++	}
++	if parsed.Code != 0 {
++		return nil, fmt.Errorf("biz error code=%d msg=%s", parsed.Code, parsed.Msg)
++	}
++	ids := make([]string, 0, len(parsed.Data.List))
++	for _, it := range parsed.Data.List {
++		if it.SeriesID != "" {
++			ids = append(ids, it.SeriesID)
++		}
++	}
++	out := make([]map[string]any, 0, len(ids))
++	if len(ids) == 0 {
++		return out, nil
++	}
++	details, err := c.GetSeriesBatch(ctx, ids)
++	if err != nil {
++		// 有 id 但取不到详情时，至少把 id 返回给上层
++		for _, id := range ids {
++			out = append(out, map[string]any{"id": id, "title": id})
++		}
++		return out, nil
++	}
++	for _, d := range details {
++		if d.Series == nil {
++			continue
++		}
++		s := d.Series
++		out = append(out, map[string]any{
++			"id": s.ID, "title": s.Title, "cover_url": s.CoverURL,
++			"episode_count": s.EpisodeCount, "category": s.Category,
++			"description": s.Description, "season_index": s.SeasonIndex,
++			"is_multi_season": s.IsMultiSeason, "author": s.Author,
++		})
++	}
++	return out, nil
++}
++
++// SubscribeList 返回追更/预约列表。
++func (c *Client) SubscribeList(ctx context.Context) ([]map[string]any, error) {
++	raw, err := c.signedAccountGet(ctx, "/reading/user/subscribe/list/v1/", nil)
++	if err != nil {
++		return nil, err
++	}
++	var parsed struct {
++		Code int    `json:"code"`
++		Msg  string `json:"message"`
++		Data struct {
++			Items []map[string]any `json:"subscribe_items"`
++		} `json:"data"`
++	}
++	if err := json.Unmarshal(raw, &parsed); err != nil {
++		return nil, err
++	}
++	if parsed.Code != 0 {
++		return nil, fmt.Errorf("biz error code=%d msg=%s", parsed.Code, parsed.Msg)
++	}
++	out := make([]map[string]any, 0, len(parsed.Data.Items))
++	for _, it := range parsed.Data.Items {
++		out = append(out, map[string]any{
++			"itemId":   str(it["item_id"]),
++			"name":     str(it["name"]),
++			"desc":     str(it["item_desc"]),
++			"online":   it["is_online"] == true,
++			"cover":    str(it["cover"]),
++		})
++	}
++	return out, nil
++}
++
++// MsgCount 返回未读消息数。
++func (c *Client) MsgCount(ctx context.Context) (int, error) {
++	raw, err := c.signedAccountGet(ctx, "/reading/msgapi/getnewmsggroupcount/v1/", nil)
++	if err != nil {
++		return 0, err
++	}
++	var parsed struct {
++		Code int `json:"code"`
++		Data struct {
++			Total json.Number `json:"total"`
++		} `json:"data"`
++	}
++	if err := json.Unmarshal(raw, &parsed); err != nil {
++		return 0, err
++	}
++	if parsed.Code != 0 {
++		return 0, fmt.Errorf("biz error code=%d", parsed.Code)
++	}
++	n, _ := strconv.Atoi(parsed.Data.Total.String())
++	return n, nil
++}
++
++func str(v any) string {
++	if v == nil {
++		return ""
++	}
++	if s, ok := v.(string); ok {
++		return s
++	}
++	return ""
++}
+diff --git a/sdk/client.go b/sdk/client.go
+index 902b0ab..7294d0b 100644
+--- a/sdk/client.go
++++ b/sdk/client.go
+@@ -51,6 +51,8 @@ type Client struct {
+ 	resetter     deviceResetter
+ 	// durations 记住各集的时长，供 ListDanmaku 使用。
+ 	durations durationCache
++	// sessionCookie 是登录后的 Cookie 头，供账号接口附带到请求上。
++	sessionCookie string
+ }
+ 
+ // NewClient 根据 opts 创建客户端。Transport 和 ProfileStore 必填；
+@@ -111,6 +113,7 @@ func NewClient(opts Options) (*Client, error) {
+ 		authProvider:   opts.AuthProvider,
+ 		logger:         opts.Logger, clock: opts.Clock,
+ 		apiOrigin: api, registerOrigin: reg, distOrigin: dist,
++		sessionCookie: strings.TrimSpace(opts.SessionCookie),
+ 	}, nil
+ }
+ 
+@@ -180,8 +183,10 @@ func sleepContext(ctx context.Context, wait time.Duration) error {
+ }
+ 
+ func (c *Client) doOnce(ctx context.Context, method, rawURL string, headers map[string]string, body []byte, attempt int) ([]byte, map[string]string, error) {
+-	if err := refuseCredentialHeaders(headers); err != nil {
+-		return nil, nil, err
++	if c.sessionCookie == "" {
++		if err := refuseCredentialHeaders(headers); err != nil {
++			return nil, nil, err
++		}
+ 	}
+ 	if headers == nil {
+ 		headers = map[string]string{}
+@@ -189,12 +194,22 @@ func (c *Client) doOnce(ctx context.Context, method, rawURL string, headers map[
+ 	if _, ok := headers["Accept"]; !ok {
+ 		headers["Accept"] = "application/json"
+ 	}
++	if c.sessionCookie != "" {
++		if existing := headers["Cookie"]; existing != "" {
++			headers["Cookie"] = existing + "; " + c.sessionCookie
++		} else {
++			headers["Cookie"] = c.sessionCookie
++		}
++		headers["Passport-Sdk-Version"] = "6031190"
++	}
+ 	req := &Request{Method: method, URL: rawURL, Headers: headers, Body: body}
+ 	if err := c.authProvider.Apply(ctx, req); err != nil {
+ 		return nil, nil, err
+ 	}
+-	if err := refuseCredentialHeaders(req.Headers); err != nil {
+-		return nil, nil, err
++	if c.sessionCookie == "" {
++		if err := refuseCredentialHeaders(req.Headers); err != nil {
++			return nil, nil, err
++		}
+ 	}
+ 	resp, err := c.transport.Do(ctx, req)
+ 	if err != nil {
+diff --git a/sdk/douyinlogin.go b/sdk/douyinlogin.go
+new file mode 100644
+index 0000000..af4a6d3
+--- /dev/null
++++ b/sdk/douyinlogin.go
+@@ -0,0 +1,259 @@
++package sdk
++
++import (
++	"bytes"
++	"context"
++	"encoding/base64"
++	"encoding/json"
++	"fmt"
++	"io"
++	"net/http"
++	"net/url"
++	"strconv"
++	"strings"
++	"time"
++)
++
++// 抖音扫码登录（红果网页应用）。参数与桌面客户端一致，均为实测可用值。
++const (
++	dyClientKey    = "awq615vmv7onbdx9"
++	dyOrigin       = "https://open.douyin.com"
++	dyRedirectBase = "https://hongguoduanju.com"
++	hgOrigin       = "https://hongguoduanju.com"
++	dyUA           = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
++)
++
++func dyHTTPClient() *http.Client { return &http.Client{Timeout: 25 * time.Second} }
++
++// DyQR 是一次抖音扫码登录的二维码信息。
++type DyQR struct {
++	Token    string `json:"token"`
++	State    string `json:"state"`
++	PngBase64 string `json:"pngBase64"`
++	IndexURL string `json:"indexUrl,omitempty"`
++}
++
++// DyQrStart 取抖音扫码登录二维码。
++func DyQrStart(ctx context.Context) (*DyQR, error) {
++	state := "hg" + strconv.FormatInt(time.Now().Unix(), 10)
++	redirect := dyRedirectBase + "#next=%2F"
++	q := url.Values{}
++	q.Set("client_key", dyClientKey)
++	q.Set("response_type", "code")
++	q.Set("scope", "user_info")
++	q.Set("state", state)
++	q.Set("redirect_uri", redirect)
++	q.Set("next", redirect)
++	q.Set("jump_type", "native")
++	q.Set("need_logo", "true")
++	q.Set("need_short_url", "true")
++	q.Set("customize_params", `{"comment_id":"","source":"pc_auth","not_skip_confirm":"true","enter_from":""}`)
++	q.Set("account_sdk_source", "web")
++	q.Set("aid", "513755")
++	q.Set("language", "zh")
++	q.Set("passport_jssdk_version", "3.4.10")
++	q.Set("passport_jssdk_type", "normal")
++	req, err := http.NewRequestWithContext(ctx, "GET", dyOrigin+"/oauth/get_qrcode/?"+q.Encode(), nil)
++	if err != nil {
++		return nil, err
++	}
++	req.Header.Set("User-Agent", dyUA)
++	req.Header.Set("Referer", hgOrigin+"/")
++	resp, err := dyHTTPClient().Do(req)
++	if err != nil {
++		return nil, err
++	}
++	defer resp.Body.Close()
++	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
++	var parsed struct {
++		Message string `json:"message"`
++		Data    struct {
++			ErrorCode   int    `json:"error_code"`
++			Description string `json:"description"`
++			Qrcode      string `json:"qrcode"`
++			Token       string `json:"token"`
++			IndexURL    string `json:"qrcode_index_url"`
++		} `json:"data"`
++	}
++	if err := json.Unmarshal(body, &parsed); err != nil {
++		return nil, fmt.Errorf("douyin qr: %v", err)
++	}
++	if parsed.Message != "success" || parsed.Data.Token == "" || parsed.Data.Qrcode == "" {
++		return nil, fmt.Errorf("douyin qr: %s (%d %s)", parsed.Message, parsed.Data.ErrorCode, parsed.Data.Description)
++	}
++	raw := parsed.Data.Qrcode
++	if i := strings.Index(raw, "base64,"); i >= 0 {
++		raw = raw[i+7:]
++	}
++	if _, err := base64.StdEncoding.DecodeString(raw); err != nil {
++		return nil, fmt.Errorf("douyin qr: bad png: %v", err)
++	}
++	return &DyQR{Token: parsed.Data.Token, State: state, PngBase64: raw, IndexURL: parsed.Data.IndexURL}, nil
++}
++
++// DyPoll 是一次轮询结果。
++type DyPoll struct {
++	Status      string `json:"status"`
++	Code        string `json:"code,omitempty"`
++	RedirectURL string `json:"redirectUrl,omitempty"`
++	ErrorCode   int    `json:"errorCode,omitempty"`
++	Description string `json:"description,omitempty"`
++}
++
++// DyQrPoll 轮询抖音扫码状态：new / scanned / confirmed / expired。
++func DyQrPoll(ctx context.Context, token, state string) (*DyPoll, error) {
++	redirect := dyRedirectBase + "#next=%2F"
++	q := url.Values{}
++	q.Set("client_key", dyClientKey)
++	q.Set("token", token)
++	q.Set("scope", "user_info")
++	q.Set("next", redirect)
++	q.Set("state", state)
++	q.Set("redirect_uri", redirect)
++	q.Set("response_type", "code")
++	q.Set("jump_type", "native")
++	q.Set("customize_params", `{"comment_id":"","source":"pc_auth","not_skip_confirm":"true","enter_from":""}`)
++	q.Set("account_sdk_source", "web")
++	q.Set("aid", "513755")
++	q.Set("language", "zh")
++	q.Set("timestamp", strconv.FormatInt(time.Now().UnixMilli(), 10))
++	req, err := http.NewRequestWithContext(ctx, "GET", dyOrigin+"/oauth/check_qrcode/?"+q.Encode(), nil)
++	if err != nil {
++		return nil, err
++	}
++	req.Header.Set("User-Agent", dyUA)
++	req.Header.Set("Referer", hgOrigin+"/")
++	resp, err := dyHTTPClient().Do(req)
++	if err != nil {
++		return nil, err
++	}
++	defer resp.Body.Close()
++	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
++	var parsed struct {
++		Message string `json:"message"`
++		Data    struct {
++			ErrorCode   int    `json:"error_code"`
++			Description string `json:"description"`
++			Status      string `json:"status"`
++			Code        string `json:"code"`
++			RedirectURL string `json:"redirect_url"`
++		} `json:"data"`
++	}
++	if err := json.Unmarshal(body, &parsed); err != nil {
++		return nil, fmt.Errorf("douyin poll: %v", err)
++	}
++	out := &DyPoll{Status: parsed.Data.Status, Code: parsed.Data.Code, RedirectURL: parsed.Data.RedirectURL,
++		ErrorCode: parsed.Data.ErrorCode, Description: parsed.Data.Description}
++	if out.Code == "" && out.RedirectURL != "" {
++		if u, err := url.Parse(out.RedirectURL); err == nil {
++			out.Code = u.Query().Get("code")
++		}
++	}
++	return out, nil
++}
++
++// DyBindResult 是抖音授权 code 换到的红果登录态。
++type DyBindResult struct {
++	Cookies   map[string]string `json:"cookies"`
++	CookieStr string            `json:"cookieStr"`
++	UserID    string            `json:"userId"`
++	UserName  string            `json:"userName"`
++	Avatar    string            `json:"avatar"`
++	DouyinName string           `json:"douyinName,omitempty"`
++	MobileMask string           `json:"mobileMask,omitempty"`
++}
++
++// DyBind 用抖音授权 code 换红果 session（复刻桌面客户端 dyBind）。
++func DyBind(ctx context.Context, code, state string) (*DyBindResult, error) {
++	if code == "" {
++		return nil, fmt.Errorf("dyBind: empty code")
++	}
++	hc := dyHTTPClient()
++	jar := newSimpleJar()
++	hc.Jar = jar
++	common := url.Values{}
++	common.Set("aid", "513755")
++	common.Set("passport_jssdk_version", "3.4.10")
++	common.Set("passport_jssdk_type", "normal")
++	common.Set("account_sdk_source", "web")
++	common.Set("is_from_ttaccountsdk", "1")
++	common.Set("language", "zh")
++	seed := url.Values{}
++	for k, v := range common {
++		seed[k] = v
++	}
++	seed.Set("next", "/")
++	req, _ := http.NewRequestWithContext(ctx, "GET", hgOrigin+"/passport/web/get_qrcode/?"+seed.Encode(), nil)
++	req.Header.Set("User-Agent", dyUA)
++	req.Header.Set("Referer", hgOrigin+"/")
++	req.Header.Set("Origin", hgOrigin)
++	r1, err := hc.Do(req)
++	if err != nil {
++		return nil, err
++	}
++	io.Copy(io.Discard, r1.Body)
++	r1.Body.Close()
++	u, _ := url.Parse(hgOrigin)
++	csrf := ""
++	for _, ck := range jar.cookies(u) {
++		if ck.Name == "passport_csrf_token" {
++			csrf = ck.Value
++		}
++	}
++	body := url.Values{}
++	body.Set("code", code)
++	body.Set("platform", "aweme")
++	body.Set("platform_app_id", "23377")
++	body.Set("change_bind", "0")
++	body.Set("need_mobile", "0")
++	req2, _ := http.NewRequestWithContext(ctx, "POST", hgOrigin+"/passport/web/auth/bind_with_mobile_login/?"+common.Encode(),
++		bytes.NewBufferString(body.Encode()))
++	req2.Header.Set("User-Agent", dyUA)
++	req2.Header.Set("Referer", hgOrigin+"/")
++	req2.Header.Set("Origin", hgOrigin)
++	req2.Header.Set("Accept", "application/json, text/javascript")
++	req2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
++	req2.Header.Set("X-Tt-Passport-Csrf-Token", csrf)
++	r2, err := hc.Do(req2)
++	if err != nil {
++		return nil, err
++	}
++	defer r2.Body.Close()
++	raw, _ := io.ReadAll(io.LimitReader(r2.Body, 1<<20))
++	var parsed struct {
++		Message string `json:"message"`
++		Data    struct {
++			ErrorCode  int    `json:"error_code"`
++			Description string `json:"description"`
++			UserID     json.Number `json:"user_id"`
++			UserName   string `json:"name"`
++			Avatar     string `json:"avatar_url"`
++			Mobile     string `json:"mobile"`
++			Connects   []struct {
++				PlatformScreenName string `json:"platform_screen_name"`
++			} `json:"connects"`
++		} `json:"data"`
++	}
++	if err := json.Unmarshal(raw, &parsed); err != nil {
++		return nil, fmt.Errorf("dyBind: %v", err)
++	}
++	if parsed.Message != "success" {
++		return nil, fmt.Errorf("dyBind: %s (%d %s)", parsed.Message, parsed.Data.ErrorCode, parsed.Data.Description)
++	}
++	res := &DyBindResult{UserID: parsed.Data.UserID.String(), UserName: parsed.Data.UserName,
++		Avatar: parsed.Data.Avatar, MobileMask: parsed.Data.Mobile}
++	if len(parsed.Data.Connects) > 0 {
++		res.DouyinName = parsed.Data.Connects[0].PlatformScreenName
++	}
++	res.Cookies = map[string]string{}
++	parts := []string{}
++	for _, ck := range jar.cookies(u) {
++		res.Cookies[ck.Name] = ck.Value
++		parts = append(parts, ck.Name+"="+ck.Value)
++	}
++	res.CookieStr = strings.Join(parts, "; ")
++	if _, ok := res.Cookies["sessionid"]; !ok {
++		return res, fmt.Errorf("dyBind: no sessionid in response")
++	}
++	return res, nil
++}
+diff --git a/sdk/options.go b/sdk/options.go
+index a842e52..8ee41e9 100644
+--- a/sdk/options.go
++++ b/sdk/options.go
+@@ -61,6 +61,9 @@ type Options struct {
+ 	// nil 表示默认的 2 次；sdk.Int(0) 表示关闭，交给调用方自己调用 ResetDevice。
+ 	// 换设备会覆盖 ProfileStore 里保存的档案，并通过 Logger 记一行日志。
+ 	DeviceResets *int
++	// SessionCookie 是登录后的 Cookie 头（"k=v; k2=v2"）。非空时
++	// 账号接口（UserInfo/FavoriteSeries/...）会把它和匿名 cookie 一起带上。
++	SessionCookie string
+ }
+ 
+ // Int 返回指向 v 的指针，用来设置 Options.DeviceResets 这类可选的整数字段，
