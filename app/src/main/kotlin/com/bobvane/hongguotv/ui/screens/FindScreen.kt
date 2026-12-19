@@ -86,20 +86,14 @@ private fun FilterChip(text: String, selected: Boolean, focusKey: String, onClic
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.then(f.modifier).clip(shape)
-            .background(
-                when {
-                    f.focused -> FocusYellow
-                    selected -> c.surface
-                    else -> Color.Transparent
-                }
-            )
-            .then(if (selected && !f.focused) Modifier.border(1.dp, c.accent, shape) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .background(if (f.focused) FocusYellow else Color.Transparent)
+            .padding(horizontal = 3.dp, vertical = 0.dp)
     ) {
         Text(
             text,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal,
             color = when {
                 f.focused -> FocusInk
                 selected -> c.accent
@@ -204,89 +198,82 @@ fun FindScreen(st: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TopBar(st)
 
-        // 标题 + 右上角搜索框
+        // 标题 + 收起/展开 + 右上角搜索框（同一行）
         Row(
-            Modifier.padding(horizontal = 43.dp).padding(top = 2.dp).fillMaxWidth(),
+            Modifier.padding(horizontal = 43.dp).padding(top = 4.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("找剧", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
+            Text("找剧", fontSize = 22.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black, color = c.text)
+            Spacer(Modifier.width(14.dp))
+            val cf = tvFocusOn(RoundedCornerShape(50), "find:collapse") {
+                collapsed = !collapsed
+                FocusBus.request("find:collapse")
+            }
+            Box(Modifier.then(cf.modifier).clip(RoundedCornerShape(50)).background(if (cf.focused) FocusYellow else Color.Transparent).padding(horizontal = 3.dp, vertical = 1.dp)) {
+                Text(
+                    if (collapsed) "展开筛选 ▾" else "收起 ▴",
+                    fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                    color = if (cf.focused) FocusInk else c.accent
+                )
+            }
             Spacer(Modifier.weight(1f))
             BasicTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = c.text),
+                textStyle = TextStyle(fontSize = 13.sp, color = c.text),
                 cursorBrush = SolidColor(c.text),
-                modifier = Modifier.width(330.dp).height(40.dp),
+                modifier = Modifier.width(310.dp).height(32.dp),
                 decorationBox = { inner ->
                     Box(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp))
                             .background(c.surface)
-                            .border(1.dp, c.line, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp),
+                            .border(1.dp, c.line, RoundedCornerShape(7.dp))
+                            .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (query.isEmpty()) {
-                            Text("输入剧名 / 关键词", fontSize = 14.sp, color = c.text3)
+                            Text("输入剧名 / 关键词", fontSize = 13.sp, color = c.text3)
                         }
                         inner()
                     }
                 }
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             // 搜索按钮（红底白字）
-            val sf = tvFocusOn(RoundedCornerShape(8.dp), "find:searchbtn") {
+            val sf = tvFocusOn(RoundedCornerShape(7.dp), "find:searchbtn") {
                 submitted = query.trim()
                 FocusBus.request("find:searchbtn")
             }
             Box(
-                Modifier.then(sf.modifier).height(40.dp).clip(RoundedCornerShape(8.dp))
+                Modifier.then(sf.modifier).height(32.dp).clip(RoundedCornerShape(7.dp))
                     .background(if (sf.focused) FocusYellow else c.accent)
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("搜索", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (sf.focused) FocusInk else Color.White)
-            }
-        }
-
-        // 收起 / 展开 + 筛选面板
-        Row(
-            Modifier.padding(horizontal = 43.dp).padding(top = 8.dp).fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Spacer(Modifier.weight(1f))
-            val cf = tvFocusOn(RoundedCornerShape(50), "find:collapse") {
-                collapsed = !collapsed
-                FocusBus.request("find:collapse")
-            }
-            Box(Modifier.then(cf.modifier).clip(RoundedCornerShape(50)).background(if (cf.focused) FocusYellow else Color.Transparent).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                Text(
-                    if (collapsed) "展开筛选 ▾" else "收起 ▴",
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    color = if (cf.focused) FocusInk else c.accent
-                )
+                Text("搜索", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (sf.focused) FocusInk else Color.White)
             }
         }
 
         if (!collapsed) {
             val panel = withSynthStatus(rows ?: emptyList())
                 .sortedBy { r -> ROW_ORDER.indexOf(r.key).let { if (it < 0) 99 else it } }
-            Column(Modifier.padding(horizontal = 43.dp).padding(top = 4.dp)) {
+            Column(Modifier.padding(horizontal = 43.dp).padding(top = 3.dp)) {
                 if (rows == null) {
                     Text("正在加载筛选项…", fontSize = 13.sp, color = c.text3, modifier = Modifier.padding(vertical = 8.dp))
                 }
                 panel.forEach { row ->
                     val cur = sel[row.key]
                     val isSort = row.key == "sort"
-                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.Top) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         Text(
-                            rowLabel(row.name), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.text2,
-                            modifier = Modifier.width(60.dp).padding(top = 6.dp)
+                            rowLabel(row.name), fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = c.text2,
+                            modifier = Modifier.width(42.dp).padding(top = 1.dp)
                         )
                         FlowRow(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             // 「全部」选项（排序行是「推荐」，即默认不传 sort）
                             val allLabel = if (isSort) "推荐" else "全部"
@@ -342,9 +329,9 @@ fun FindScreen(st: AppState) {
                 fLoading && fItems.isEmpty() -> StateBox("正在筛选…")
                 fItems.isEmpty() && !fLoading -> StateBox("没有符合条件的短剧，换个条件试试")
                 else -> {
-                    Column(Modifier.padding(horizontal = 43.dp).padding(top = 10.dp)) {
-                        Text("筛选结果 · 已加载 ${fItems.size} 部", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
-                        Spacer(Modifier.height(10.dp))
+                    Column(Modifier.padding(horizontal = 43.dp).padding(top = 3.dp)) {
+                        Text("筛选结果 · 已加载 ${fItems.size} 部", fontSize = 14.sp, fontWeight = FontWeight.Black, color = c.text)
+                        Spacer(Modifier.height(6.dp))
                         CardGrid(fItems) { s ->
                             MediaCard(
                                 coverUrl = s.coverUrl, title = s.title,
