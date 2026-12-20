@@ -22,7 +22,7 @@ object Prefs {
 
     fun init(ctx: Context) {
         sp = ctx.applicationContext.getSharedPreferences("hongguo_tv", Context.MODE_PRIVATE)
-        if (sp.getString("theme", "light") == "gray") sp.edit().putString("theme", "light").apply()
+        if (sp.getString("theme", "gray") == "light") sp.edit().putString("theme", "gray").apply()
     }
 
     // ---- 账号会话（抖音扫码登录后保存） ----
@@ -55,7 +55,7 @@ object Prefs {
         set(v) { sp.edit().putLong("last_update_check", v).apply() }
 
     var theme: String
-        get() = sp.getString("theme", "light") ?: "light"
+        get() = sp.getString("theme", "gray") ?: "gray"
         set(v) { sp.edit().putString("theme", v).apply() }
 
     fun history(): List<Hist> {

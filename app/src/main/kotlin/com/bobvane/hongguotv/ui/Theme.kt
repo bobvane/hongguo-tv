@@ -16,7 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/** Apple TV 风格设计 token（两套：白色 Apple TV 浅色 / 黑色 Apple TV 深色）。 */
+/** Apple 风格设计 token（两套：灰色 = Apple 浅色/系统灰 / 黑色 = Apple 深色），全部使用 Apple 系统色标准。 */
 data class TvColors(
     val bg: Color, val bg2: Color, val surface: Color, val surface2: Color,
     val text: Color, val text2: Color, val text3: Color,
@@ -30,35 +30,35 @@ data class TvColors(
     val focusRing: Color = Color.White
 )
 
-/** 白色主题（Apple TV 浅色外观）：白底 + 白色玻璃 + 轻阴影。 */
-val LightColors = TvColors(
-    bg = Color(0xFFFFFFFF), bg2 = Color(0xFFECECF0), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF2F2F5),
-    text = Color(0xFF141519), text2 = Color(0xFF5A5C63), text3 = Color(0xFF8A8C94),
-    chip = Color(0x0F141519), chipFg = Color(0xFF2B2F38),
-    inverse = Color(0xFF141519), inverseFg = Color(0xFFFFFFFF),
-    line = Color(0x26141519), ring = Color(0xFFFFFFFF), gold = Color(0xFFB8860B), accent = Color(0xFFD33941),
-    scrim = Color(0xF2FFFFFF),
+/** 灰色主题（Apple 浅色外观 / systemGroupedBackground #F2F2F7 + 白色 cell，强调色 systemRed #FF3B30）。 */
+val GrayColors = TvColors(
+    bg = Color(0xFFF2F2F7), bg2 = Color(0xFFE5E5EA), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF2F2F7),
+    text = Color(0xFF000000), text2 = Color(0x993C3C43), text3 = Color(0x4D3C3C43),
+    chip = Color(0x29787880), chipFg = Color(0xFF1C1C1E),
+    inverse = Color(0xFF1C1C1E), inverseFg = Color(0xFFFFFFFF),
+    line = Color(0x4D3C3C43), ring = Color(0xFFC6C6C8), gold = Color(0xFFFF9500), accent = Color(0xFFFF3B30),
+    scrim = Color(0xF2F2F2F7),
     dark = false,
-    glass = Color(0xCCFFFFFF), glassBorder = Color(0xF2FFFFFF), focusRing = Color(0xFFFFFFFF)
+    glass = Color(0xE6FFFFFF), glassBorder = Color(0x1F3C3C43), focusRing = Color(0xFF636366)
 )
 
-/** 黑色主题（Apple TV 原生深色 / 播放页通用）：近黑底 + 彩色光晕 + 深色玻璃。 */
+/** 黑色主题（Apple 深色外观 / systemBackground #000000 + secondarySystemBackground #1C1C1E，强调色 systemRed #FF453A）。 */
 val DarkColors = TvColors(
-    bg = Color(0xFF0A0A0E), bg2 = Color(0xFF111118), surface = Color(0xFF1C1C26), surface2 = Color(0xFF262632),
-    text = Color(0xFFF5F5F7), text2 = Color(0xFFB9B9C2), text3 = Color(0xFF8E8E99),
-    chip = Color(0x1AFFFFFF), chipFg = Color(0xFFEDEDF2),
-    inverse = Color(0xFFFFFFFF), inverseFg = Color(0xFF111318),
-    line = Color(0x26FFFFFF), ring = Color(0xFFFFFFFF), gold = Color(0xFFFFC53D), accent = Color(0xFFFF6B72),
-    scrim = Color(0xD90A0A0E),
+    bg = Color(0xFF000000), bg2 = Color(0xFF1C1C1E), surface = Color(0xFF1C1C1E), surface2 = Color(0xFF2C2C2E),
+    text = Color(0xFFFFFFFF), text2 = Color(0x99EBEBF5), text3 = Color(0x4DEBEBF5),
+    chip = Color(0x52787880), chipFg = Color(0xFFFFFFFF),
+    inverse = Color(0xFFFFFFFF), inverseFg = Color(0xFF000000),
+    line = Color(0x99545458), ring = Color(0xFF48484A), gold = Color(0xFFFF9F0A), accent = Color(0xFFFF453A),
+    scrim = Color(0xF2000000),
     dark = true,
-    glass = Color(0x9E1C1C26), glassBorder = Color(0x24FFFFFF), focusRing = Color(0xFFFFFFFF)
+    glass = Color(0xD91C1C1E), glassBorder = Color(0x1FFFFFFF), focusRing = Color(0xFFFFFFFF)
 )
 
-val LocalTvColors = staticCompositionLocalOf { LightColors }
+val LocalTvColors = staticCompositionLocalOf { GrayColors }
 
 @Composable
 fun TvTheme(theme: String, content: @Composable () -> Unit) {
-    val c = if (theme == "dark") DarkColors else LightColors
+    val c = if (theme == "dark") DarkColors else GrayColors
     CompositionLocalProvider(LocalTvColors provides c) {
         MaterialTheme(
             colorScheme = if (c.dark) darkColorScheme(
@@ -75,20 +75,9 @@ fun TvTheme(theme: String, content: @Composable () -> Unit) {
     }
 }
 
-/** Apple TV 风格背景：纵向渐变 + 三团柔和径向光晕（海报主色环境光）。 */
+/** Apple 风格背景：纯系统背景色（灰 #F2F2F7 / 黑 #000000），不再叠加彩色环境光。 */
 @Composable
 fun AtvBackground(content: @Composable BoxScope.() -> Unit) {
     val c = LocalTvColors.current
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.bg2)))) {
-        Box(Modifier.fillMaxSize().drawBehind {
-            val r = size.maxDimension * 0.62f
-            val a1 = if (c.dark) 0.24f else 0.09f
-            val a2 = if (c.dark) 0.20f else 0.07f
-            val a3 = if (c.dark) 0.12f else 0.08f
-            drawRect(Brush.radialGradient(listOf(c.accent.copy(alpha = a1), Color.Transparent), center = Offset(size.width * 0.16f, -size.height * 0.10f), radius = r))
-            drawRect(Brush.radialGradient(listOf(Color(0xFF4A5AA0).copy(alpha = a2), Color.Transparent), center = Offset(size.width * 0.92f, size.height * 0.15f), radius = r * 0.9f))
-            drawRect(Brush.radialGradient(listOf(Color(0xFFFFAA3C).copy(alpha = a3), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 1.05f), radius = r))
-        })
-        content()
-    }
+    Box(Modifier.fillMaxSize().background(c.bg)) { content() }
 }

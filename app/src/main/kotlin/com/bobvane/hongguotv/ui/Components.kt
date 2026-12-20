@@ -99,7 +99,7 @@ fun tvFocusOn(shape: Shape, focusKey: String?, onClick: () -> Unit): TvFocus {
             this.shape = shape
             clip = false
         }
-        .then(if (focused) Modifier.border(3.dp, c.focusRing, shape) else Modifier)
+        .then(if (focused) Modifier.border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape) else Modifier)
         .clip(shape)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     return TvFocus(m, focused)
@@ -155,7 +155,7 @@ fun TvButton(
             .background(
                 when {
                     f.focused -> Color.White
-                    primary -> c.inverse
+                    primary -> c.accent
                     else -> c.glass
                 },
                 RoundedCornerShape(50)
@@ -168,7 +168,7 @@ fun TvButton(
             text,
             color = when {
                 f.focused -> FocusInk
-                primary -> c.inverseFg
+                primary -> Color.White
                 else -> c.text
             },
             fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1
@@ -214,7 +214,7 @@ fun TvChip(
             .background(
                 when {
                     f.focused -> Color.White
-                    selected -> c.inverse
+                    selected -> c.accent.copy(alpha = 0.14f)
                     else -> c.glass
                 }, shape
             )
@@ -228,7 +228,7 @@ fun TvChip(
             fontWeight = FontWeight.Bold,
             color = when {
                 f.focused -> FocusInk
-                selected -> c.inverseFg
+                selected -> c.accent
                 else -> c.chipFg
             },
             maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -269,13 +269,13 @@ fun TopBar(st: AppState) {
                 val f = tvFocusOn(RoundedCornerShape(50), "tab:$key") { st.tabTo(key) }
                 Box(
                     Modifier.then(f.modifier).height(38.dp).clip(RoundedCornerShape(19.dp))
-                        .background(if (f.focused || selected) Color.White else Color.Transparent)
+                        .background(if (f.focused) Color.White else Color.Transparent)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         label, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-                        color = if (f.focused || selected) FocusInk else c.text2
+                        color = when { f.focused -> FocusInk; selected -> c.accent; else -> c.text2 }
                     )
                 }
             }
@@ -307,7 +307,7 @@ fun Poster(
             modifier = Modifier.fillMaxSize()
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99101114)))))
-        if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, shape))
+        if (f.focused) Box(Modifier.fillMaxSize().border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape))
         Text(
             title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
@@ -390,7 +390,7 @@ fun MediaCard(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(7.dp))
                 }
             }
-            if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, shape))
+            if (f.focused) Box(Modifier.fillMaxSize().border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape))
         }
         Spacer(Modifier.height(7.dp))
         Text(
@@ -500,7 +500,7 @@ fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onRe
         }
         Column(Modifier.align(Alignment.CenterStart).padding(start = 36.dp).width(640.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFD33941)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(50)).background(LocalTvColors.current.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
                     Text("红果热播 · 第 1 名", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.ExtraBold)
                 }
                 if (item.episodeCount > 0) {
@@ -532,12 +532,12 @@ private fun HeroButton(text: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.then(f.modifier).height(46.dp)
             .shadow(if (primary) 14.dp else 0.dp, RoundedCornerShape(50), clip = false)
-            .background(if (primary || f.focused) Color.White else Color(0x33FFFFFF), RoundedCornerShape(50))
+            .background(if (f.focused) Color.White else if (primary) LocalTvColors.current.accent else Color(0x33FFFFFF), RoundedCornerShape(50))
             .then(if (!primary && !f.focused) Modifier.border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(50)) else Modifier)
             .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (primary || f.focused) FocusInk else Color.White, maxLines = 1)
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (f.focused) FocusInk else Color.White, maxLines = 1)
     }
 }
 
@@ -604,7 +604,7 @@ fun ContinueShelf(items: List<com.bobvane.hongguotv.data.Hist>, onOpen: (com.bob
                             Box(Modifier.fillMaxWidth(0.42f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
                         }
                     }
-                    if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, shape))
+                    if (f.focused) Box(Modifier.fillMaxSize().border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape))
                 }
                 Spacer(Modifier.height(7.dp))
                 Text(h.title.ifBlank { "—" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
