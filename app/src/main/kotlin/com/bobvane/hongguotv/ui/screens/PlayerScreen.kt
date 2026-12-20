@@ -719,7 +719,7 @@ private fun BoxScope.PanelBox(title: String, subtitle: String, width: Dp? = null
     }
 }
 
-/** 播放页按钮：聚焦时变琥珀黄底黑字（高对比，遥控一眼可见）。 */
+/** 播放页按钮：只有聚焦项是纯白底黑字（+放大/投影），未聚焦的主按钮/已选项是半透明玻璃（避免白底白焦点分不清）。 */
 @Composable
 private fun PvBtn(
     text: String,
@@ -736,23 +736,31 @@ private fun PvBtn(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val active = focused || selected || primary
-    val bg = if (active) Color.White else Color(0x26FFFFFF)
-    val fg = if (active) Color(0xFF111318) else Color.White
+    val bg = when {
+        focused -> Color.White
+        primary || selected -> Color(0x3DFFFFFF)
+        else -> Color(0x26FFFFFF)
+    }
+    val fg = if (focused) Color(0xFF111318) else Color.White
+    val border = when {
+        focused -> Modifier
+        primary || selected -> Modifier.border(1.dp, Color(0x66FFFFFF), shape)
+        else -> Modifier.border(1.dp, Color(0x38FFFFFF), shape)
+    }
     Box(
         modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else if (width != null) Modifier.width(width) else Modifier)
             .height(height)
             .graphicsLayer {
-                val s = if (focused) 1.08f else 1f
+                val s = if (focused) 1.10f else 1f
                 scaleX = s; scaleY = s
-                shadowElevation = if (focused) 18.dp.toPx() else 0f
+                shadowElevation = if (focused) 22.dp.toPx() else 0f
                 this.shape = shape
                 clip = false
             }
             .clip(shape)
             .background(bg)
-            .then(if (!active) Modifier.border(1.dp, Color(0x38FFFFFF), shape) else Modifier)
+            .then(border)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = padH),
         contentAlignment = Alignment.Center
