@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -476,100 +478,112 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             modifier = Modifier.fillMaxSize()
         )
 
-        if (osdVisible && !immersive) Row(
-            Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PvBtn("‹ 返回", height = 40.dp, fontSize = 14.sp) { st.back() }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(r.title, fontSize = 19.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
-                Text(
-                    (if (seasons.size > 1) "第 ${seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)} 季 · " else "") +
-                        "第 $epNumber 集" + (streams.getOrNull(qualityIdx)?.definition?.let { " · $it" } ?: ""),
-                    fontSize = 13.sp, color = Color(0xFFDDDDDD)
-                )
-            }
-            if (episodes.isNotEmpty()) {
-                Text("第 $epNumber / ${episodes.size} 集", fontSize = 13.sp, color = Color(0xFFDDDDDD))
-            }
-        }
-
-        if (err != null || !ready || !started) {
-            Column(
-                Modifier.align(Alignment.Center).clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xCC111318)).padding(horizontal = 28.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (err != null) {
-                    Text("播放失败", fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
-                    Spacer(Modifier.height(6.dp))
-                    Text(err!!, fontSize = 13.sp, color = Color(0xFFFFB4A8))
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TvButton("重试", onClick = {
-                            scope.launch {
-                                val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
-                                load(target)
-                            }
-                        }, primary = true)
-                        TvButton("关闭", onClick = { err = null })
-                        TvButton("返回", onClick = { st.back() })
-                    }
-                } else {
-                    Text(status.ifBlank { "加载中…" }, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
-            }
-        }
-
-        if (osdVisible && !immersive) Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = 34.dp, end = 34.dp, bottom = 22.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fmt(posMs), fontSize = 12.sp, color = Color(0xFFDDDDDD), fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))
-                        .background(Color(0x55FFFFFF))
-                ) {
-                    val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth(frac).height(6.dp).background(Color.White))
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(fmt(durMs), fontSize = 12.sp, color = Color(0xFFDDDDDD), fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(10.dp))
-
+        if (osdVisible && !immersive) {
+            // 顶部：返回圆钮 + 剧名玻璃胶囊；右上：选集 / 清晰度 玻璃胶囊
             Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                Modifier.fillMaxWidth().padding(start = 42.dp, end = 42.dp, top = 30.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                PvBtn("⏪ 10s") { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
-                PvBtn(if (playing) "⏸ 暂停" else "▶ 播放", primary = true, modifier = Modifier.focusRequester(playFocus)) {
-                    err = null
-                    if (player.isPlaying) player.pause()
-                    else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
-                    else player.play()
+                PvBtn("‹", width = 46.dp, height = 46.dp, fontSize = 20.sp, shape = CircleShape, padH = 0.dp) { st.back() }
+                Spacer(Modifier.width(12.dp))
+                Row(
+                    Modifier.height(46.dp).clip(RoundedCornerShape(23.dp))
+                        .background(Color(0x8C1C1C26)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(23.dp))
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(r.title, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        (if (seasons.size > 1) "第 ${seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)} 季 · " else "") +
+                            "第 $epNumber 集" +
+                            (if (episodes.isNotEmpty()) " / 共 ${episodes.size} 集" else "") +
+                            (streams.getOrNull(qualityIdx)?.definition?.let { " · $it" } ?: ""),
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xB3FFFFFF), maxLines = 1
+                    )
                 }
-                PvBtn("10s ⏩") { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
-                PvBtn("◀ 上一集") { nextEpisode(-1) }
-                PvBtn("下一集 ▶") { nextEpisode(1) }
                 Spacer(Modifier.weight(1f))
-                PvBtn("选集", selected = popup == Popup.EP) { popup = if (popup == Popup.EP) Popup.NONE else Popup.EP }
-                PvBtn("清晰度 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}", selected = popup == Popup.QUALITY) {
+                if (episodes.isNotEmpty()) {
+                    PvBtn("选集", selected = popup == Popup.EP, height = 46.dp, fontSize = 14.sp) {
+                        popup = if (popup == Popup.EP) Popup.NONE else Popup.EP
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
+                PvBtn("清晰度 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}", selected = popup == Popup.QUALITY, height = 46.dp, fontSize = 14.sp) {
                     popup = if (popup == Popup.QUALITY) Popup.NONE else Popup.QUALITY
                 }
-                PvBtn("倍速 ${trimSpeed(SPEEDS[speedIdx])}x", selected = popup == Popup.SPEED) {
+            }
+
+            // 底部：悬浮液态玻璃长条（进度 + 时间 + 居中控制行）
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(start = 190.dp, end = 190.dp, bottom = 26.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                        .background(Color(0x9E1C1C26)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(30.dp))
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmt(posMs), fontSize = 12.sp, color = Color(0xCCFFFFFF), fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+                        Box(Modifier.weight(1f).height(16.dp)) {
+                            Box(
+                                Modifier.fillMaxWidth().height(5.dp).align(Alignment.CenterStart)
+                                    .clip(RoundedCornerShape(3.dp)).background(Color(0x38FFFFFF))
+                            )
+                            Box(
+                                Modifier.fillMaxWidth(frac).height(5.dp).align(Alignment.CenterStart)
+                                    .clip(RoundedCornerShape(3.dp)).background(Color.White)
+                            )
+                            if (frac > 0f) {
+                                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac), contentAlignment = Alignment.CenterEnd) {
+                                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(fmt(durMs), fontSize = 12.sp, color = Color(0xCCFFFFFF), fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        PvBtn("‹‹ 上一集", height = 44.dp) { nextEpisode(-1) }
+                        Spacer(Modifier.width(10.dp))
+                        PvBtn("« 10 秒", height = 44.dp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
+                        Spacer(Modifier.width(15.dp))
+                        PvBtn(
+                            if (playing) "Ⅱ" else "▶", primary = true, width = 58.dp, height = 58.dp,
+                            fontSize = 20.sp, shape = CircleShape, padH = 0.dp,
+                            modifier = Modifier.focusRequester(playFocus)
+                        ) {
+                            err = null
+                            if (player.isPlaying) player.pause()
+                            else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
+                            else player.play()
+                        }
+                        Spacer(Modifier.width(15.dp))
+                        PvBtn("10 秒 »", height = 44.dp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
+                        Spacer(Modifier.width(10.dp))
+                        PvBtn("下一集 ››", height = 44.dp) { nextEpisode(1) }
+                    }
+                }
+            }
+
+            // 右下：倍速 / 全屏 竖向玻璃小胶囊
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 34.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                PvBtn("倍速 ${trimSpeed(SPEEDS[speedIdx])}x", selected = popup == Popup.SPEED, height = 42.dp) {
                     popup = if (popup == Popup.SPEED) Popup.NONE else Popup.SPEED
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("弹幕", fontSize = 13.sp, color = Color(0xFFCCCCCC), fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(6.dp))
-                    ResBadge()
-                }
-                PvBtn("全屏") { popup = Popup.NONE; osdVisible = false; immersive = true }
+                PvBtn("全屏", height = 42.dp) { popup = Popup.NONE; osdVisible = false; immersive = true }
             }
         }
 
@@ -674,13 +688,21 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
 private fun trimSpeed(v: Float): String = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else v.toString()
 
-/** 半透明面板容器：贴底部控制栏上方、靠右、按内容宽度（75% 透明，字号比控制栏小两号） */
+/** 播放页液态玻璃材质（深色）。 */
+@Composable
+private fun Modifier.atvGlassLocal(shape: Shape, elevation: Dp = 14.dp): Modifier =
+    this.shadow(elevation, shape, clip = false)
+        .clip(shape)
+        .background(Color(0xA61C1C26))
+        .border(1.dp, Color(0x24FFFFFF), shape)
+
+/** 半透明面板容器：浮动在控制栏上方的玻璃面板 */
 @Composable
 private fun BoxScope.PanelBox(title: String, subtitle: String, width: Dp? = null, content: @Composable () -> Unit) {
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(end = 34.dp, bottom = 100.dp)
+        Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 140.dp)
             .then(if (width != null) Modifier.width(width) else Modifier)
-            .clip(RoundedCornerShape(14.dp)).background(PANEL_BG).padding(horizontal = 12.dp, vertical = 9.dp)
+            .atvGlassLocal(RoundedCornerShape(24.dp), 18.dp).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color.White)
@@ -711,12 +733,9 @@ private fun PvBtn(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = when {
-        focused -> FOCUS_YELLOW
-        selected || primary -> Color.White
-        else -> Color(0x40FFFFFF)
-    }
-    val fg = if (focused || selected || primary) Color(0xFF111318) else Color.White
+    val active = focused || selected || primary
+    val bg = if (active) Color.White else Color(0x26FFFFFF)
+    val fg = if (active) Color(0xFF111318) else Color.White
     Box(
         modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else if (width != null) Modifier.width(width) else Modifier)
@@ -724,10 +743,13 @@ private fun PvBtn(
             .graphicsLayer {
                 val s = if (focused) 1.08f else 1f
                 scaleX = s; scaleY = s
+                shadowElevation = if (focused) 18.dp.toPx() else 0f
+                this.shape = shape
+                clip = false
             }
-            .then(if (focused) Modifier.border(3.dp, Color(0xFF111318), shape) else Modifier)
             .clip(shape)
             .background(bg)
+            .then(if (!active) Modifier.border(1.dp, Color(0x38FFFFFF), shape) else Modifier)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = padH),
         contentAlignment = Alignment.Center
