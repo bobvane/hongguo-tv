@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.atvGlass
 import com.bobvane.hongguotv.ui.CardGrid
 import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.FocusInk
@@ -226,10 +227,10 @@ fun FindScreen(st: AppState) {
                 modifier = Modifier.width(310.dp).height(32.dp),
                 decorationBox = { inner ->
                     Box(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp))
-                            .background(c.surface)
-                            .border(1.dp, c.line, RoundedCornerShape(7.dp))
-                            .padding(horizontal = 10.dp),
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(50))
+                            .background(c.glass)
+                            .border(1.dp, c.glassBorder, RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (query.isEmpty()) {
@@ -241,12 +242,12 @@ fun FindScreen(st: AppState) {
             )
             Spacer(Modifier.width(6.dp))
             // 搜索按钮（红底白字）
-            val sf = tvFocusOn(RoundedCornerShape(7.dp), "find:searchbtn") {
+            val sf = tvFocusOn(RoundedCornerShape(50), "find:searchbtn") {
                 submitted = query.trim()
                 FocusBus.request("find:searchbtn")
             }
             Box(
-                Modifier.then(sf.modifier).height(32.dp).clip(RoundedCornerShape(7.dp))
+                Modifier.then(sf.modifier).height(32.dp).clip(RoundedCornerShape(50))
                     .background(if (sf.focused) FocusYellow else c.accent)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
@@ -258,7 +259,8 @@ fun FindScreen(st: AppState) {
         if (!collapsed) {
             val panel = withSynthStatus(rows ?: emptyList())
                 .sortedBy { r -> ROW_ORDER.indexOf(r.key).let { if (it < 0) 99 else it } }
-            Column(Modifier.padding(horizontal = 43.dp).padding(top = 3.dp)) {
+            Box(Modifier.padding(horizontal = 43.dp).padding(top = 8.dp).fillMaxWidth().atvGlass(RoundedCornerShape(20.dp), 8.dp)) {
+              Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 if (rows == null) {
                     Text("正在加载筛选项…", fontSize = 13.sp, color = c.text3, modifier = Modifier.padding(vertical = 8.dp))
                 }
@@ -291,6 +293,7 @@ fun FindScreen(st: AppState) {
                         }
                     }
                 }
+              }
             }
         }
 

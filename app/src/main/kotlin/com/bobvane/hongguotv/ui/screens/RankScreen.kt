@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.FocusInk
 import com.bobvane.hongguotv.ui.tvFocusOn
 import com.bobvane.hongguotv.ui.FocusYellow
@@ -119,10 +120,15 @@ fun RankScreen(st: AppState) {
         val cur = cursor ?: return
         val cid = contentId ?: return
         val bid = boardId ?: return
+        val anchor = items.lastOrNull()?.let { it.let { x -> rankKey(items.size - 1, x) } }
         scope.launch {
             more = true; rankExpanded = true
             runCatching { Repo.shortRank(cid, bid, cur) }
-                .onSuccess { r -> items = items + r.items; cursor = r.cursor; hasMore = r.hasMore }
+                .onSuccess { r ->
+                    items = items + r.items; cursor = r.cursor; hasMore = r.hasMore
+                    // 加载后焦点回到上一批的最后一个，不跑丢
+                    if (anchor != null) FocusBus.request(anchor)
+                }
                 .onFailure { st.showToast("加载失败：${it.message}") }
             more = false
         }
@@ -208,11 +214,11 @@ fun RankScreen(st: AppState) {
                     loading && items.isEmpty() -> StateBox("正在加载排行榜…")
                     items.isEmpty() -> StateBox("榜单暂无内容", onRetry = { retry++ })
                     isActor -> items.forEachIndexed { idx, item ->
-                        ActorRow(idx, item)
+                        ActorRow(idx, item, rankKey(idx, item))
                         Spacer(Modifier.height(8.dp))
                     }
                     else -> items.forEachIndexed { idx, item ->
-                        RankRow(idx, item) {
+                        RankRow(idx, item, rankKey(idx, item)) {
                             if (item.seriesId.isNotBlank()) st.go(Route.Detail(item.seriesId, item.title))
                         }
                         Spacer(Modifier.height(8.dp))
@@ -231,11 +237,15 @@ fun RankScreen(st: AppState) {
 /** 记住当前 items 属于哪个 content|board，避免切换时先闪旧数据。 */
 private var itemLoadedFor: String = ""
 
+/** 榜单条目的稳定焦点 key（加载更多后靠它把焦点送回上一批最后一个）。 */
+private fun rankKey(idx: Int, item: RankItem): String =
+    "rank:item:$idx:${item.seriesId.ifBlank { item.actor.ifBlank { item.title } }}"
+
 @Composable
-private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
+private fun RankRow(idx: Int, item: RankItem, focusKey: String, onClick: () -> Unit) {
     val c = LocalTvColors.current
     val shape = RoundedCornerShape(14.dp)
-    val f = tvFocusOn(shape, null, onClick)
+    val f = tvFocusOn(shape, focusKey, onClick)
     val ink = if (f.focused) FocusInk else c.text
     val ink2 = if (f.focused) FocusInk else c.text2
     Row(
@@ -298,10 +308,10 @@ private fun RankRow(idx: Int, item: RankItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ActorRow(idx: Int, item: RankItem) {
+private fun ActorRow(idx: Int, item: RankItem, focusKey: String) {
     val c = LocalTvColors.current
     val shape = RoundedCornerShape(14.dp)
-    val f = tvFocus(shape) { }
+    val f = tvFocusOn(shape, focusKey) { }
     val ink = if (f.focused) FocusInk else c.text
     val ink2 = if (f.focused) FocusInk else c.text2
     Row(

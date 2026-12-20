@@ -19,9 +19,9 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
-import com.bobvane.hongguotv.ui.ContinueCard
+import com.bobvane.hongguotv.ui.ContinueShelf
 import com.bobvane.hongguotv.ui.HeroCard
-import com.bobvane.hongguotv.ui.PosterRow
+import com.bobvane.hongguotv.ui.PosterShelf
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
 import com.bobvane.hongguotv.ui.TopBar
@@ -32,9 +32,9 @@ fun HomeScreen(st: AppState) {
     var items by remember { mutableStateOf<List<SeriesSummary>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    var hist by remember { mutableStateOf<Hist?>(null) }
+    var hist by remember { mutableStateOf<List<Hist>>(emptyList()) }
 
-    LaunchedEffect(st.route) { hist = Prefs.history().firstOrNull() }
+    LaunchedEffect(st.route) { hist = Prefs.history() }
 
     // 缓存优先：有旧数据先显示，后台刷新完成后 Repo.dataVersion 变化再自动更新
     LaunchedEffect(retry, Repo.dataVersion) {
@@ -44,35 +44,38 @@ fun HomeScreen(st: AppState) {
             .onFailure { if (items.isNullOrEmpty()) err = it.message ?: it.toString() }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize()) {
         TopBar(st)
-        when {
-            err != null -> StateBox(err!!, error = true) { retry++ }
-            items == null -> StateBox("正在加载红果内容…")
-            items!!.isEmpty() -> StateBox("暂无内容", onRetry = { retry++ })
-            else -> {
-                val list = items!!
-                val hero = list.first()
-                HeroCard(
-                    hero,
-                    onPlay = { st.go(Route.Play(hero.id, hero.title, hero.coverUrl, "", 1)) },
-                    onDetail = { st.go(Route.Detail(hero.id, hero.title)) },
-                    onReserve = { st.showToast("预约（首版预留）") }
-                )
-                hist?.let { h ->
-                    ContinueCard(h) {
-                        st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            when {
+                err != null -> StateBox(err!!, error = true) { retry++ }
+                items == null -> StateBox("正在加载红果内容…")
+                items!!.isEmpty() -> StateBox("暂无内容", onRetry = { retry++ })
+                else -> {
+                    val list = items!!
+                    val hero = list.first()
+                    Spacer(Modifier.height(6.dp))
+                    HeroCard(
+                        hero,
+                        onPlay = { st.go(Route.Play(hero.id, hero.title, hero.coverUrl, "", 1)) },
+                        onDetail = { st.go(Route.Detail(hero.id, hero.title)) },
+                        onReserve = { st.showToast("预约（首版预留）") }
+                    )
+                    if (hist.isNotEmpty()) {
+                        ContinueShelf(hist.take(6)) { h ->
+                            st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
+                        }
                     }
-                }
-                PosterRow("热播精选", "来自红果推荐", list.drop(1).take(10)) {
-                    st.go(Route.Detail(it.id, it.title))
-                }
-                if (list.size > 8) {
-                    PosterRow("为你推荐", null, list.drop(8).take(10)) {
+                    PosterShelf("热播精选", "来自红果推荐", list.drop(1).take(10), "home:") {
                         st.go(Route.Detail(it.id, it.title))
                     }
+                    if (list.size > 8) {
+                        PosterShelf("为你推荐", null, list.drop(8).take(10), "home2:") {
+                            st.go(Route.Detail(it.id, it.title))
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }

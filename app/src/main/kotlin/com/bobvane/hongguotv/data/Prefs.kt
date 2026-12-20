@@ -22,6 +22,7 @@ object Prefs {
 
     fun init(ctx: Context) {
         sp = ctx.applicationContext.getSharedPreferences("hongguo_tv", Context.MODE_PRIVATE)
+        if (sp.getString("theme", "light") == "gray") sp.edit().putString("theme", "light").apply()
     }
 
     // ---- 账号会话（抖音扫码登录后保存） ----

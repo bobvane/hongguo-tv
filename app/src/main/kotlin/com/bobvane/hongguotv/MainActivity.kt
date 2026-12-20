@@ -51,6 +51,8 @@ import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.TvTheme
+import com.bobvane.hongguotv.ui.AtvBackground
+import com.bobvane.hongguotv.ui.atvGlass
 import com.bobvane.hongguotv.ui.screens.DetailScreen
 import com.bobvane.hongguotv.ui.screens.FindScreen
 import com.bobvane.hongguotv.ui.screens.HomeScreen
@@ -77,7 +79,7 @@ fun App() {
     val st = remember { AppState(ctx) }
     TvTheme(st.theme) {
         val c = LocalTvColors.current
-        Box(Modifier.fillMaxSize().background(c.bg)) {
+        AtvBackground {
             // 先注册全局返回；各页面内部的 BackHandler（如播放页弹窗/错误框）注册更晚，优先响应
             BackHandler(enabled = st.canGoBack || st.route != Route.Home) { st.back() }
             // 冷启动把焦点放到顶部「首页」标签，遥控器一按就有定位
@@ -160,7 +162,7 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
         contentAlignment = Alignment.Center
     ) {
         Column(
-            Modifier.width(620.dp).clip(RoundedCornerShape(20.dp)).background(c.surface)
+            Modifier.width(620.dp).atvGlass(RoundedCornerShape(24.dp), 18.dp)
                 .padding(horizontal = 26.dp, vertical = 22.dp)
         ) {
             if (info == null) {

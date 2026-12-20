@@ -1,63 +1,94 @@
 package com.bobvane.hongguotv.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/** 设计 token（对齐 design/mockup.html：白默认 / 灰可选；没有黑色主题）。 */
+/** Apple TV 风格设计 token（两套：白色 Apple TV 浅色 / 黑色 Apple TV 深色）。 */
 data class TvColors(
     val bg: Color, val bg2: Color, val surface: Color, val surface2: Color,
     val text: Color, val text2: Color, val text3: Color,
     val chip: Color, val chipFg: Color,
     val inverse: Color, val inverseFg: Color,
     val line: Color, val ring: Color, val gold: Color, val accent: Color,
-    val scrim: Color
+    val scrim: Color,
+    val dark: Boolean = false,
+    val glass: Color = Color(0xCCFFFFFF),
+    val glassBorder: Color = Color(0xF2FFFFFF),
+    val focusRing: Color = Color.White
 )
 
+/** 白色主题（Apple TV 浅色外观）：白底 + 白色玻璃 + 轻阴影。 */
 val LightColors = TvColors(
-    bg = Color(0xFFFFFFFF), bg2 = Color(0xFFF4F4F6), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF2F2F5),
-    text = Color(0xFF111318), text2 = Color(0xFF5A6070), text3 = Color(0xFF9AA0AC),
-    chip = Color(0x0F111318), chipFg = Color(0xFF2B2F38),
-    inverse = Color(0xFF111318), inverseFg = Color(0xFFFFFFFF),
-    line = Color(0x1A111318), ring = Color(0xFFE5192B), gold = Color(0xFFB8860B), accent = Color(0xFFE5484D),
-    scrim = Color(0xE6FFFFFF)
+    bg = Color(0xFFFFFFFF), bg2 = Color(0xFFECECF0), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF2F2F5),
+    text = Color(0xFF141519), text2 = Color(0xFF5A5C63), text3 = Color(0xFF8A8C94),
+    chip = Color(0x0F141519), chipFg = Color(0xFF2B2F38),
+    inverse = Color(0xFF141519), inverseFg = Color(0xFFFFFFFF),
+    line = Color(0x26141519), ring = Color(0xFFFFFFFF), gold = Color(0xFFB8860B), accent = Color(0xFFD33941),
+    scrim = Color(0xF2FFFFFF),
+    dark = false,
+    glass = Color(0xCCFFFFFF), glassBorder = Color(0xF2FFFFFF), focusRing = Color(0xFFFFFFFF)
 )
 
-val GrayColors = TvColors(
-    bg = Color(0xFFD5D5DA), bg2 = Color(0xFFCBCBD2), surface = Color(0xFFE6E6EA), surface2 = Color(0xFFDDDDE3),
-    text = Color(0xFF101114), text2 = Color(0xFF434853), text3 = Color(0xFF777D8C),
-    chip = Color(0x17111318), chipFg = Color(0xFF252932),
-    inverse = Color(0xFF111318), inverseFg = Color(0xFFFFFFFF),
-    line = Color(0x2B111318), ring = Color(0xFFE5192B), gold = Color(0xFF8A6508), accent = Color(0xFFD23A3F),
-    scrim = Color(0xE6D5D5DA)
-)
-
-/** 播放页专用暗色 palette：焦点环用琥珀黄，在黑底/画面上最显眼。 */
+/** 黑色主题（Apple TV 原生深色 / 播放页通用）：近黑底 + 彩色光晕 + 深色玻璃。 */
 val DarkColors = TvColors(
-    bg = Color(0xFF000000), bg2 = Color(0xFF14171E), surface = Color(0xFF14171E), surface2 = Color(0xFF1E222B),
-    text = Color(0xFFFFFFFF), text2 = Color(0xFFD6D8DD), text3 = Color(0xFF9AA0AC),
-    chip = Color(0x40FFFFFF), chipFg = Color(0xFFFFFFFF),
+    bg = Color(0xFF0A0A0E), bg2 = Color(0xFF111118), surface = Color(0xFF1C1C26), surface2 = Color(0xFF262632),
+    text = Color(0xFFF5F5F7), text2 = Color(0xFFB9B9C2), text3 = Color(0xFF8E8E99),
+    chip = Color(0x1AFFFFFF), chipFg = Color(0xFFEDEDF2),
     inverse = Color(0xFFFFFFFF), inverseFg = Color(0xFF111318),
-    line = Color(0x33FFFFFF), ring = Color(0xFFFFD60A), gold = Color(0xFFFFC53D), accent = Color(0xFFFF4D4F),
-    scrim = Color(0xCC000000)
+    line = Color(0x26FFFFFF), ring = Color(0xFFFFFFFF), gold = Color(0xFFFFC53D), accent = Color(0xFFFF6B72),
+    scrim = Color(0xD90A0A0E),
+    dark = true,
+    glass = Color(0x9E1C1C26), glassBorder = Color(0x24FFFFFF), focusRing = Color(0xFFFFFFFF)
 )
 
 val LocalTvColors = staticCompositionLocalOf { LightColors }
 
 @Composable
 fun TvTheme(theme: String, content: @Composable () -> Unit) {
-    val c = if (theme == "gray") GrayColors else LightColors
+    val c = if (theme == "dark") DarkColors else LightColors
     CompositionLocalProvider(LocalTvColors provides c) {
         MaterialTheme(
-            colorScheme = lightColorScheme(
-                primary = c.text, onPrimary = c.inverseFg,
+            colorScheme = if (c.dark) darkColorScheme(
+                primary = c.accent, onPrimary = Color.White,
+                background = c.bg, onBackground = c.text,
+                surface = c.surface, onSurface = c.text
+            ) else lightColorScheme(
+                primary = c.accent, onPrimary = Color.White,
                 background = c.bg, onBackground = c.text,
                 surface = c.surface, onSurface = c.text
             ),
             content = content
         )
+    }
+}
+
+/** Apple TV 风格背景：纵向渐变 + 三团柔和径向光晕（海报主色环境光）。 */
+@Composable
+fun AtvBackground(content: @Composable BoxScope.() -> Unit) {
+    val c = LocalTvColors.current
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.bg2)))) {
+        Box(Modifier.fillMaxSize().drawBehind {
+            val r = size.maxDimension * 0.62f
+            val a1 = if (c.dark) 0.24f else 0.09f
+            val a2 = if (c.dark) 0.20f else 0.07f
+            val a3 = if (c.dark) 0.12f else 0.08f
+            drawRect(Brush.radialGradient(listOf(c.accent.copy(alpha = a1), Color.Transparent), center = Offset(size.width * 0.16f, -size.height * 0.10f), radius = r))
+            drawRect(Brush.radialGradient(listOf(Color(0xFF4A5AA0).copy(alpha = a2), Color.Transparent), center = Offset(size.width * 0.92f, size.height * 0.15f), radius = r * 0.9f))
+            drawRect(Brush.radialGradient(listOf(Color(0xFFFFAA3C).copy(alpha = a3), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 1.05f), radius = r))
+        })
+        content()
     }
 }

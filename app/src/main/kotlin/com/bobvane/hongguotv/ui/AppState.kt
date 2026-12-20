@@ -92,9 +92,9 @@ class AppState(ctx: Context) {
     }
 
     fun toggleTheme() {
-        theme = if (theme == "light") "gray" else "light"
+        theme = if (theme == "dark") "light" else "dark"
         Prefs.theme = theme
-        showToast("主题：" + if (theme == "light") "白" else "灰")
+        showToast("主题：" + if (theme == "light") "白色" else "黑色")
     }
 
     fun showToast(msg: String) { toast = msg }

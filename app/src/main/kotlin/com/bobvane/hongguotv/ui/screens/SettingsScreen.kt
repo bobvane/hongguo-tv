@@ -94,19 +94,20 @@ fun SettingsScreen(st: AppState) {
             ) {
                 when (cat) {
                     0 -> { // 外观
-                        SettingCard("主题配色", "默认白；可切灰（不做黑主题）。播放区域固定深色底。") {
+                        SettingCard("主题配色", "Apple TV 风格两套：白色（浅色玻璃）/ 黑色（深色玻璃）。播放区域固定深色底。") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("light" to "白", "gray" to "灰").forEach { (k, label) ->
+                                listOf("light" to "白色", "dark" to "黑色").forEach { (k, label) ->
                                     TvChip(label, selected = st.theme == k, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) {
                                         if (st.theme != k) st.toggleTheme()
                                     }
                                 }
                             }
                         }
-                        SettingCard("遥控焦点", "焦点走到哪都整块亮黄（琥珀黄 #FFD60A）+ 黑字，暗底/浅底都一眼看到。") {
+                        SettingCard("遥控焦点", "Apple TV 式焦点：白色胶囊/白描边 + 放大 1.06× + 柔光阴影；选中仍是红果红，三米外一眼分辨。") {
                             Box(
-                                Modifier.clip(RoundedCornerShape(9.dp)).background(FocusYellow)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                Modifier.clip(RoundedCornerShape(50)).background(FocusYellow)
+                                    .border(1.dp, c.line, RoundedCornerShape(50))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
                             ) { Text("焦点示例", fontSize = 14.sp, color = FocusInk, fontWeight = FontWeight.Bold) }
                         }
                     }
