@@ -75,7 +75,7 @@ fun LoginScreen(st: AppState) {
                 token = q.token; state = q.state; png = q.pngBase64
                 status = "请用手机 抖音 App 扫码授权（红果短剧官网）"
             }
-            .onFailure { status = "获取二维码失败：${it.message}" }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; status = "获取二维码失败：${it.message}" }
     }
 
     // 轮询
@@ -97,7 +97,7 @@ fun LoginScreen(st: AppState) {
                             logged = true; userName = res.userName; douyin = res.douyinName; avatar = res.avatar
                             status = "登录成功"
                             st.showToast("已登录：${res.userName}")
-                        }.onFailure { status = "登录失败：${it.message}" }
+                        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; status = "登录失败：${it.message}" }
                     } else {
                         status = "授权返回缺少 code"
                     }

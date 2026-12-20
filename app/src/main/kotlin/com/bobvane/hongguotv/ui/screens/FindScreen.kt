@@ -153,7 +153,7 @@ fun FindScreen(st: AppState) {
         val q = if (sel.isEmpty()) null else sel.mapValues { listOf(it.value) }
         runCatching { Repo.shortFilter(q, null) }
             .onSuccess { p -> fItems = p.items; fCursor = p.cursor; fHasMore = p.hasMore; fErr = null; lastQueryKey = key }
-            .onFailure { if (fItems.isEmpty() || changed) { fErr = it.message ?: it.toString(); if (fItems.isEmpty()) { fHasMore = false } } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (fItems.isEmpty() || changed) { fErr = it.message ?: it.toString(); if (fItems.isEmpty()) { fHasMore = false } } }
         fLoading = false
     }
 
@@ -164,7 +164,7 @@ fun FindScreen(st: AppState) {
         if (sItems == null) sLoading = true
         runCatching { Repo.search(q).items }
             .onSuccess { sItems = it; sErr = null }
-            .onFailure { if (sItems == null) sErr = it.message ?: it.toString() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (sItems == null) sErr = it.message ?: it.toString() }
         sLoading = false
     }
 
@@ -179,7 +179,7 @@ fun FindScreen(st: AppState) {
                     fItems = fItems + p.items; fCursor = p.cursor; fHasMore = p.hasMore
                     if (anchor != null) FocusBus.request("fitem:$anchor")
                 }
-                .onFailure { st.showToast("加载失败：${it.message}") }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; st.showToast("加载失败：${it.message}") }
             fMore = false
         }
     }

@@ -69,12 +69,12 @@ fun MineScreen(st: AppState) {
         if (tab == 2 && logged) {
             runCatching { Repo.favoriteSeries() }
                 .onSuccess { cloudFavs = it; cloudErr = null }
-                .onFailure { if (cloudFavs == null) cloudErr = it.message ?: it.toString() }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (cloudFavs == null) cloudErr = it.message ?: it.toString() }
         }
         if (tab == 3 && logged) {
             runCatching { Repo.subscribeList() }
                 .onSuccess { cloudSubs = it; cloudErr = null }
-                .onFailure { if (cloudSubs == null) cloudErr = it.message ?: it.toString() }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (cloudSubs == null) cloudErr = it.message ?: it.toString() }
         }
     }
 

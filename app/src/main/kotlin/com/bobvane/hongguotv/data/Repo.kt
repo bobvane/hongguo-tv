@@ -32,7 +32,12 @@ import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -310,5 +315,22 @@ object Repo {
         }
     }
 
-    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+    private val ioPool = Executors.newCachedThreadPool()
+
+    /** 网络调用统一入口：Go 绑定是阻塞调用，放到线程池里最多等 20s；超时就重置客户端（丢掉卡死的连接），下次重试会新建 SDK 客户端。 */
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        val fut = ioPool.submit(Callable { kotlinx.coroutines.runBlocking { block() } })
+        try {
+            fut.get(20, TimeUnit.SECONDS)
+        } catch (e: TimeoutException) {
+            fut.cancel(true)
+            synchronized(this@Repo) { client = null; builtCookie = null }
+            throw java.io.IOException("网络请求超时，请重试")
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            fut.cancel(true)
+            throw e
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.bobvane.hongguotv.ui.screens
 
 import android.app.Activity
+import android.view.LayoutInflater
 import android.net.Uri
 import android.view.WindowManager
 import androidx.compose.foundation.background
@@ -84,6 +85,7 @@ import com.bobvane.hongguotv.ui.TvButton
 import dev.openhongguo.Episode
 import dev.openhongguo.Season
 import dev.openhongguo.Stream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -302,6 +304,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             player.playWhenReady = true
             prunePlayCache(target.id)
         } catch (t: Throwable) {
+            if (t is CancellationException) return
             if (token != loadToken) return
             if (attempt < 2) {
                 // 网络抖动/下载中断：自动重试（.part 断点续传），不弹错误框
@@ -464,7 +467,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
         AndroidView(
             factory = { ctx2 ->
-                PlayerView(ctx2).apply {
+                (LayoutInflater.from(ctx2).inflate(com.bobvane.hongguotv.R.layout.player_view_texture, null) as PlayerView).apply {
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)

@@ -90,7 +90,7 @@ fun RankScreen(st: AppState) {
                 }
                 items = r.items; cursor = r.cursor; hasMore = r.hasMore
             }
-            .onFailure { err = it.message ?: it.toString() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; err = it.message ?: it.toString() }
         loading = false
     }
 
@@ -112,7 +112,7 @@ fun RankScreen(st: AppState) {
                 items = r.items; cursor = r.cursor; hasMore = r.hasMore; err = null
                 shownKey = key
             }
-            .onFailure { if (items.isEmpty()) { err = it.message ?: it.toString(); hasMore = false } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (items.isEmpty()) { err = it.message ?: it.toString(); hasMore = false } }
         loading = false
     }
 
@@ -129,7 +129,7 @@ fun RankScreen(st: AppState) {
                     // 加载后焦点回到上一批的最后一个，不跑丢
                     if (anchor != null) FocusBus.request(anchor)
                 }
-                .onFailure { st.showToast("加载失败：${it.message}") }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; st.showToast("加载失败：${it.message}") }
             more = false
         }
     }

@@ -41,7 +41,7 @@ fun HomeScreen(st: AppState) {
         if (items == null) err = null
         runCatching { Repo.discover().items }
             .onSuccess { items = it; err = null }
-            .onFailure { if (items.isNullOrEmpty()) err = it.message ?: it.toString() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (items.isNullOrEmpty()) err = it.message ?: it.toString() }
     }
 
     Column(Modifier.fillMaxSize()) {

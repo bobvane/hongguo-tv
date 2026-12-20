@@ -73,7 +73,7 @@ fun NewScreen(st: AppState) {
                     rCursor = p.cursor; rHasMore = p.hasMore; rLoaded = true; rErr = null
                     if (anchor != null) FocusBus.request("nrec:$anchor")
                 }
-                .onFailure { if (rItems.isEmpty()) rErr = it.message ?: it.toString() }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (rItems.isEmpty()) rErr = it.message ?: it.toString() }
             rLoading = false; rMore = false
         }
     }
@@ -89,7 +89,7 @@ fun NewScreen(st: AppState) {
         if (page == null) err = null
         runCatching { Repo.newReleases(date) }
             .onSuccess { page = it; err = null }
-            .onFailure { if (page == null) err = it.message ?: it.toString() }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (page == null) err = it.message ?: it.toString() }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

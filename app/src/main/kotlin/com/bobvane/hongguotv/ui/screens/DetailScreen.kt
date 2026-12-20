@@ -44,6 +44,7 @@ import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
 import com.bobvane.hongguotv.ui.TvButton
 import com.bobvane.hongguotv.ui.tvClickable
+import kotlinx.coroutines.CancellationException
 import dev.openhongguo.Episode
 import dev.openhongguo.Season
 import dev.openhongguo.Series
@@ -64,11 +65,11 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
     var epsSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
     var related by remember(r.seriesId) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
 
-    LaunchedEffect(r.seriesId, retry, Repo.dataVersion) {
+    LaunchedEffect(r.seriesId, retry) {
         if (series == null) err = null
         runCatching { Repo.getSeries(r.seriesId) }
             .onSuccess { series = it; err = null }
-            .onFailure { if (series == null) err = it.message ?: it.toString() }
+            .onFailure { if (it is CancellationException) throw it; if (series == null) err = it.message ?: it.toString() }
         // 多季合集：拿季列表（单季剧 seasons 只有一项）
         runCatching { Repo.seriesRecommend(r.seriesId) }.onSuccess { related = it.items }
         runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
@@ -82,12 +83,12 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
 
     var epsLoadedFor by remember { mutableStateOf("") }
 
-    LaunchedEffect(epsSeriesId, retry, Repo.dataVersion) {
+    LaunchedEffect(epsSeriesId, retry) {
         val switching = epsLoadedFor != epsSeriesId
         if (switching) { episodes = null; epsLoading = true }
         runCatching { Repo.listEpisodes(epsSeriesId) }
             .onSuccess { episodes = it; epsLoadedFor = epsSeriesId }
-            .onFailure { if (episodes == null && err == null) err = it.message ?: it.toString() }
+            .onFailure { if (it is CancellationException) throw it; if (episodes == null && err == null) err = it.message ?: it.toString() }
         epsLoading = false
     }
 
