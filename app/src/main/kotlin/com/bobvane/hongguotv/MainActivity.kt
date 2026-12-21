@@ -195,8 +195,11 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
     if (prompt) {
         LaunchedEffect(info?.version) {
             focusNow = true
-            delay(80)
-            FocusBus.request("update:now")
+            // Dialog 窗口刚创建/拿到窗口焦点时第一次 requestFocus 可能落空；短时间内重复请求，保证默认停在「立即升级」
+            repeat(12) { i ->
+                delay(if (i == 0) 80 else 140)
+                if (focusNow && st.updatePct !in 0..100 && st.updatePct != 101) FocusBus.request("update:now")
+            }
         }
     }
     Box(

@@ -428,6 +428,13 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             runCatching { playFocus.requestFocus() }
         }
     }
+    // 弹窗（倍速/清晰度/选集）关闭后，原焦点节点已不在组合中；把焦点还给「暂停/播放」，避免遥控定位消失
+    LaunchedEffect(popup) {
+        if (popup == Popup.NONE && osdVisible) {
+            delay(80)
+            runCatching { playFocus.requestFocus() }
+        }
+    }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocus).focusable()
