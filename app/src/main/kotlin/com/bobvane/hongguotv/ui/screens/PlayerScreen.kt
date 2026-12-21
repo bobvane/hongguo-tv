@@ -2,7 +2,10 @@ package com.bobvane.hongguotv.ui.screens
 
 import android.app.Activity
 import android.view.LayoutInflater
+import android.net.ConnectivityManager
+import android.net.NetworkRequest
 import android.net.Uri
+import android.util.Log
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -160,6 +163,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var osdVisible by remember { mutableStateOf(true) }
     var pokeKey by remember { mutableIntStateOf(0) }
     var immersive by remember { mutableStateOf(false) }
+    var netTick by remember { mutableIntStateOf(0) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
     // 播放缓存规则：只保留当前集 + 下一集，其余立即清掉（上限 1.5GB）
@@ -213,6 +217,18 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         val w = (ctx as? Activity)?.window
         w?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { w?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
+    // 像腾讯视频/爱奇艺一样监听系统网络变化：网络恢复时立刻叫醒重试等待，不用等退避倒计时，更不用退 App
+    DisposableEffect(Unit) {
+        val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch { netTick++ }
+            }
+        }
+        val ok = runCatching { cm?.registerNetworkCallback(NetworkRequest.Builder().build(), cb) }.isSuccess
+        onDispose { if (ok) runCatching { cm?.unregisterNetworkCallback(cb) } }
     }
 
     // 当前集就绪后，后台把下一集（同清晰度）下载+解密到缓存；切集时直接本地播放
@@ -358,14 +374,20 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     return
                 }
                 attempt++
+                Log.d("ohg", "load retry #$attempt (${target.id}): ${t.javaClass.simpleName}: ${t.message}")
                 val waitMs = when { attempt <= 2 -> 2000L; attempt <= 4 -> 4000L; else -> 6000L }
                 Repo.resetNetwork()
                 err = null
                 ready = false
                 status = "连接中断，${waitMs / 1000} 秒后自动重试（第 $attempt 次）…"
-                delay(waitMs)
+                val tickAtWait = netTick
+                var waited = 0L
+                while (waited < waitMs && token == loadToken && netTick == tickAtWait) {
+                    delay(150)
+                    waited += 150
+                }
                 if (token != loadToken) return
-                status = "正在重新连接（第 $attempt 次）…"
+                status = if (netTick != tickAtWait) "网络已恢复，正在重新连接…" else "正在重新连接（第 $attempt 次）…"
             }
         }
     }
@@ -930,6 +952,11 @@ private suspend fun downloadTo(url: String, dst: File, onProgress: (Int) -> Unit
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 instanceFollowRedirects = true
+                useCaches = false
+                // 媒体下载不复用 Java 全局 keep-alive 连接池：断网后池里的死连接会让重试一直失败，
+                // 每次重试都走全新 TCP 连接（进程内重连才会真正生效）。
+                setRequestProperty("Connection", "close")
+                setRequestProperty("Accept-Encoding", "identity")
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 9) hongguo-tv")
                 if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
             }

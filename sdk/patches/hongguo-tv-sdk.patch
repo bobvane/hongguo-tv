@@ -1,8 +1,44 @@
 diff --git a/adapters/httptransport/transport.go b/adapters/httptransport/transport.go
-index 4f8870a..16153f7 100644
+index 4f8870a..1521505 100644
 --- a/adapters/httptransport/transport.go
 +++ b/adapters/httptransport/transport.go
-@@ -86,8 +86,13 @@ func (t *Transport) Do(ctx context.Context, req *sdk.Request) (*sdk.Response, er
+@@ -10,6 +10,7 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"io"
++	"net"
+ 	"net/http"
+ 	"strings"
+ 	"time"
+@@ -24,9 +25,25 @@ type Transport struct {
+ 	logger sdk.Logger
+ }
+ 
+-// New 返回单个请求超时 30 秒的 Transport。
++// New 返回单个请求超时 20 秒的 Transport。
++// 红果TV fork：每个 SDK 客户端独占一个新的连接池（不复用全局 http.DefaultTransport），
++// 并强制 HTTP/1.1，避免共享 HTTP/2 连接卡死后所有重试都继续卡在同一条连接上。
+ func New() *Transport {
+-	return &Transport{client: &http.Client{Timeout: 30 * time.Second}}
++	tr := &http.Transport{
++		Proxy: http.ProxyFromEnvironment,
++		DialContext: (&net.Dialer{
++			Timeout:   8 * time.Second,
++			KeepAlive: 15 * time.Second,
++		}).DialContext,
++		ForceAttemptHTTP2:     false,
++		MaxIdleConns:          8,
++		MaxIdleConnsPerHost:   2,
++		IdleConnTimeout:       20 * time.Second,
++		TLSHandshakeTimeout:   8 * time.Second,
++		ResponseHeaderTimeout: 12 * time.Second,
++		ExpectContinueTimeout: 1 * time.Second,
++	}
++	return &Transport{client: &http.Client{Timeout: 20 * time.Second, Transport: tr}}
+ }
+ 
+ // SetLogger 让每个请求的方法、脱敏后的 URL 和状态码写进 logger。
+@@ -86,8 +103,13 @@ func (t *Transport) Do(ctx context.Context, req *sdk.Request) (*sdk.Response, er
  // guestCookieAllowed 只放行 SDK 为匿名设备构造的 Cookie；
  // 账号 Cookie（包括 session）一律拒绝。
  func guestCookieAllowed(value string) bool {
