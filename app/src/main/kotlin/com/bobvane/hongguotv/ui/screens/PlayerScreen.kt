@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.LayoutInflater
 import android.net.Uri
 import android.view.WindowManager
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +49,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -132,6 +135,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var seasonSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
     var streams by remember { mutableStateOf<List<Stream>>(emptyList()) }
     var qualityIdx by remember { mutableIntStateOf(0) }
+    var qualityDef by remember { mutableStateOf("") }
     var popup by remember { mutableStateOf(Popup.NONE) }
     var status by remember { mutableStateOf("准备中…") }
     var err by remember { mutableStateOf<String?>(null) }
@@ -178,7 +182,14 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null) {
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
-        if (list != null) { streams = list; qualityIdx = qi ?: 0 }
+        if (list != null) {
+            streams = list; qualityIdx = qi ?: 0
+            qualityDef = list.getOrNull(qi ?: 0)?.definition ?: ""
+        } else {
+            streams = emptyList(); qualityIdx = 0
+            // 本地缓存文件名是 <剧集id>_<清晰度>.mp4，直接取清晰度显示
+            qualityDef = file.name.removePrefix("${target.id}_").removeSuffix(".mp4").takeIf { it.isNotBlank() && !it.contains(".") } ?: "1080p"
+        }
         prefetched = null
         prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
         autoNextDoneFor = ""
@@ -281,6 +292,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             val qi = (preferIdx ?: 0).let { if (it !in list.indices) 0 else it }   // 默认最高清晰度（1080p）
             qualityIdx = qi
             val chosen = list[qi]
+            qualityDef = chosen.definition
             val uri: Uri
             if (pb.protected) {
                 val key = res.contentKey?.key ?: ""
@@ -555,32 +567,21 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     Text(
                         (if (seasons.size > 1) "第 ${seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)} 季 · " else "") +
                             "第 $epNumber 集" +
-                            (if (episodes.isNotEmpty()) " / 共 ${episodes.size} 集" else "") +
-                            (streams.getOrNull(qualityIdx)?.definition?.let { " · $it" } ?: ""),
+                            (if (episodes.isNotEmpty()) " / 共 ${episodes.size} 集" else ""),
                         fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xB3FFFFFF), maxLines = 1
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                if (episodes.isNotEmpty()) {
-                    PvBtn("选集", selected = popup == Popup.EP, height = 46.dp, fontSize = 14.sp) {
-                        popup = if (popup == Popup.EP) Popup.NONE else Popup.EP
-                    }
-                    Spacer(Modifier.width(10.dp))
-                }
-                PvBtn("清晰度 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}", selected = popup == Popup.QUALITY, height = 46.dp, fontSize = 14.sp) {
-                    popup = if (popup == Popup.QUALITY) Popup.NONE else Popup.QUALITY
-                }
             }
 
-            // 底部：悬浮液态玻璃长条（进度 + 时间 + 居中控制行）
+            // 底部：方案 A 双行居中分组（进度条上行；下行播放组 | 功能组：选集 / 分辨率 / 倍速 / 全屏符号）
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .padding(start = 190.dp, end = 190.dp, bottom = 26.dp)
+                    .padding(start = 140.dp, end = 140.dp, bottom = 18.dp)
             ) {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                        .background(Color(0x9E1C1C26)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(30.dp))
-                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(Color(0x9E1C1C26)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(fmt(posMs), fontSize = 12.sp, color = Color(0xCCFFFFFF), fontWeight = FontWeight.Bold)
@@ -604,44 +605,62 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         Spacer(Modifier.width(12.dp))
                         Text(fmt(durMs), fontSize = 12.sp, color = Color(0xCCFFFFFF), fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        PvBtn("‹‹ 上一集", height = 44.dp) { nextEpisode(-1) }
-                        Spacer(Modifier.width(10.dp))
-                        PvBtn("« 10 秒", height = 44.dp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
-                        Spacer(Modifier.width(15.dp))
-                        PvBtn(
-                            if (playing) "Ⅱ" else "▶", primary = true, width = 58.dp, height = 58.dp,
-                            fontSize = 20.sp, shape = CircleShape, padH = 0.dp,
-                            modifier = Modifier.focusRequester(playFocus)
+                        // 播放控制组
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            err = null
-                            if (player.isPlaying) player.pause()
-                            else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
-                            else player.play()
+                            PvBtn("‹‹ 上一集", height = 40.dp, fontSize = 13.sp) { nextEpisode(-1) }
+                            PvBtn("« 10 秒", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
+                            PvBtn(
+                                if (playing) "Ⅱ" else "▶", primary = true, width = 54.dp, height = 54.dp,
+                                fontSize = 18.sp, shape = CircleShape, padH = 0.dp,
+                                modifier = Modifier.focusRequester(playFocus)
+                            ) {
+                                err = null
+                                if (player.isPlaying) player.pause()
+                                else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
+                                else player.play()
+                            }
+                            PvBtn("10 秒 »", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
+                            PvBtn("下一集 ››", height = 40.dp, fontSize = 13.sp) { nextEpisode(1) }
                         }
-                        Spacer(Modifier.width(15.dp))
-                        PvBtn("10 秒 »", height = 44.dp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
-                        Spacer(Modifier.width(10.dp))
-                        PvBtn("下一集 ››", height = 44.dp) { nextEpisode(1) }
+                        Spacer(Modifier.width(16.dp))
+                        Box(Modifier.width(1.dp).height(28.dp).background(Color(0x2EFFFFFF)))
+                        Spacer(Modifier.width(16.dp))
+                        // 功能组
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (episodes.isNotEmpty()) {
+                                PvBtn("选集", selected = popup == Popup.EP, height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
+                                    popup = if (popup == Popup.EP) Popup.NONE else Popup.EP
+                                }
+                            }
+                            PvBtn(
+                                (streams.getOrNull(qualityIdx)?.definition ?: qualityDef.ifBlank { "1080p" }).uppercase(),
+                                selected = popup == Popup.QUALITY, height = 40.dp, fontSize = 13.sp, padH = 14.dp
+                            ) {
+                                popup = if (popup == Popup.QUALITY) Popup.NONE else Popup.QUALITY
+                            }
+                            PvBtn(speedLabel(SPEEDS[speedIdx]), selected = popup == Popup.SPEED, height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
+                                popup = if (popup == Popup.SPEED) Popup.NONE else Popup.SPEED
+                            }
+                            PvBtn("", width = 42.dp, height = 40.dp, padH = 0.dp, content = { fg -> FullscreenGlyph(fg) }) {
+                                popup = Popup.NONE
+                                osdVisible = false
+                                immersive = true
+                            }
+                        }
                     }
                 }
-            }
-
-            // 右下：倍速 / 全屏 竖向玻璃小胶囊
-            Column(
-                Modifier.align(Alignment.BottomEnd).padding(end = 42.dp, bottom = 34.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                PvBtn("倍速 ${trimSpeed(SPEEDS[speedIdx])}x", selected = popup == Popup.SPEED, height = 42.dp) {
-                    popup = if (popup == Popup.SPEED) Popup.NONE else Popup.SPEED
-                }
-                PvBtn("全屏", height = 42.dp) { popup = Popup.NONE; osdVisible = false; immersive = true }
             }
         }
 
@@ -702,7 +721,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 }
             }
             Popup.QUALITY -> {
-                PanelBox(title = "清晰度", subtitle = "当前 ${streams.getOrNull(qualityIdx)?.definition ?: "-"}", width = 330.dp) {
+                PanelBox(title = "清晰度", subtitle = "当前 ${(streams.getOrNull(qualityIdx)?.definition ?: qualityDef.ifBlank { "-" }).uppercase()}", width = 330.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         streams.forEachIndexed { i, s ->
                             val mb = if (s.size > 0) " · ${"%.1f".format(s.size / 1048576.0)} MB" else ""
@@ -723,17 +742,17 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 }
             }
             Popup.SPEED -> {
-                PanelBox(title = "播放速度", subtitle = "当前 ${trimSpeed(SPEEDS[speedIdx])}x", width = 210.dp) {
+                PanelBox(title = "播放速度", subtitle = "当前 ${speedLabel(SPEEDS[speedIdx])}", width = 210.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SPEEDS.forEachIndexed { i, sp ->
                             PvBtn(
-                                "${trimSpeed(sp)}x" + when (sp) { 1.0f -> "（正常）"; 2.0f -> "（快）"; 0.75f -> "（慢）"; else -> "" },
+                                speedLabel(sp),
                                 selected = i == speedIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp
                             ) {
                                 speedIdx = i
                                 player.setPlaybackSpeed(sp)
                                 popup = Popup.NONE
-                                st.showToast("倍速：${trimSpeed(sp)}x")
+                                st.showToast("倍速：${speedLabel(sp)}")
                             }
                         }
                     }
@@ -745,6 +764,26 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 }
 
 private fun trimSpeed(v: Float): String = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else v.toString()
+private fun speedLabel(v: Float): String = (if (v == v.toInt().toFloat()) "${v.toInt()}" else v.toString()) + "X"
+
+@Composable
+private fun FullscreenGlyph(color: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val w = size.width; val h = size.height
+        val t = 2.dp.toPx()
+        val p = t / 2f
+        val l = w * 0.34f
+        // 左上、右上、左下、右下四个角
+        drawLine(color, Offset(p, p + l), Offset(p, p), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(p, p), Offset(p + l, p), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(w - p - l, p), Offset(w - p, p), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(w - p, p), Offset(w - p, p + l), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(p, h - p - l), Offset(p, h - p), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(p, h - p), Offset(p + l, h - p), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(w - p - l, h - p), Offset(w - p, h - p), t, cap = StrokeCap.Round)
+        drawLine(color, Offset(w - p, h - p), Offset(w - p, h - p - l), t, cap = StrokeCap.Round)
+    }
+}
 
 /** 播放页液态玻璃材质（深色）。 */
 @Composable
@@ -786,6 +825,7 @@ private fun PvBtn(
     shape: Shape = RoundedCornerShape(50),
     fullWidth: Boolean = false,
     padH: Dp = 14.dp,
+    content: (@Composable (Color) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -820,7 +860,8 @@ private fun PvBtn(
             .padding(horizontal = padH),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+        if (content != null) content(fg)
+        else Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
 }
 
