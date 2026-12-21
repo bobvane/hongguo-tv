@@ -147,6 +147,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var prefetched by remember { mutableStateOf<Prefetched?>(null) }
     var epsLoading by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
+    var autoNextDoneFor by remember { mutableStateOf("") }
     var playerRetry by remember { mutableIntStateOf(0) }
     val osdHideSec = remember { Prefs.osdHideSec }
     var osdVisible by remember { mutableStateOf(true) }
@@ -172,6 +173,26 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     }
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+
+    // 直接播本地已解密缓存（预取好的下一集/已缓存集）：不走网络解析，断网也能连播
+    fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null) {
+        epId = target.id; epNumber = target.number; curEp = target.id
+        Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
+        if (list != null) { streams = list; qualityIdx = qi ?: 0 }
+        prefetched = null
+        prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
+        autoNextDoneFor = ""
+        status = ""
+        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+        val resume0 = Prefs.pos(target.id)
+        if (resume0 in 1_000..3_600_000) player.seekTo(resume0)
+        player.setPlaybackSpeed(SPEEDS[speedIdx])
+        player.prepare()
+        started = true
+        player.playWhenReady = true
+        prunePlayCache(target.id)
+    }
+
 
     // 播放时保持屏幕常亮（拦截系统屏保/休眠）
     DisposableEffect(Unit) {
@@ -216,33 +237,37 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         val token = ++loadToken
         err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false
         // 下一集已预缓存好：跳过网络解析与起播缓冲，直接本地播放（切集无停顿）
+        fun canUsePrefetch(pf: Prefetched?): Boolean =
+            preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() &&
+                pf.file.length() > 10_000 && pf.cookie == Prefs.sessionCookie
         val pf = prefetched
-        if (preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() && pf.file.length() > 10_000 && pf.cookie == Prefs.sessionCookie) {
-            epId = target.id; epNumber = target.number; curEp = target.id
-            Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
-            streams = pf.streams
-            qualityIdx = pf.qi
-            prefetched = null
-            prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
-            status = ""
-            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(pf.file)))
-            val resume0 = Prefs.pos(target.id)
-            if (resume0 in 1_000..3_600_000) player.seekTo(resume0)
-            player.setPlaybackSpeed(SPEEDS[speedIdx])
-            player.prepare()
-            started = true
-            player.playWhenReady = true
-            prunePlayCache(target.id)
+        if (canUsePrefetch(pf)) {
+            playLocal(target, pf!!.file, pf.streams, pf.qi)
             return
         }
         val pj = prefetchJob
         if (prefetchEpId == target.id && pj != null && pj.isActive) {
-            // 正好在预缓存这一集：等它下完/解完，直接本地播放（无下载进度条）
+            // 正好在预缓存这一集：等它下完/解完；join 完再检查一次，预取成功就直接本地播放，不再重新联网解析
             status = "正在准备下一集…"
             runCatching { pj.join() }
+            val pf2 = prefetched
+            if (canUsePrefetch(pf2)) {
+                playLocal(target, pf2!!.file, pf2.streams, pf2.qi)
+                return
+            }
         } else {
             prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
         }
+        // 缓存目录里已经有这一集的已解密文件（预取完成但状态丢失等）：直接本地播放
+        if (preferIdx == null) {
+            val cached = cacheDir.listFiles { f -> f.name.startsWith("${target.id}_") && f.name.endsWith(".mp4") && f.length() > 10_000 }
+                ?.maxByOrNull { it.length() }
+            if (cached != null) {
+                playLocal(target, cached)
+                return
+            }
+        }
+        autoNextDoneFor = ""
         status = "解析播放地址…"
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
@@ -318,9 +343,22 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     }
 
     fun nextEpisode(step: Int = 1) {
-        val idx = episodes.indexOfFirst { it.id == epId }
-        val nxt = episodes.getOrNull(idx + step)
-        if (nxt != null) scope.launch { load(nxt) } else st.showToast(if (step > 0) "已经是最后一集了" else "已经是第一集了")
+        scope.launch {
+            var eps = episodes
+            // 分集列表没拉到/当前集不在列表里：重新拉一次再找下一集，避免失败后永远不跳集
+            if (eps.isEmpty() || eps.none { it.id == epId }) {
+                val fresh = runCatching { Repo.listEpisodes(seasonSeriesId) }.getOrNull()
+                if (!fresh.isNullOrEmpty()) { eps = fresh; episodes = fresh }
+            }
+            val idx = eps.indexOfFirst { it.id == epId }
+            val nxt = if (idx >= 0) eps.getOrNull(idx + step) else null
+            if (nxt != null) load(nxt) else st.showToast(if (step > 0) "已经是最后一集了" else "已经是第一集了")
+        }
+    }
+    fun maybeAutoNext() {
+        if (autoNextDoneFor == epId) return
+        autoNextDoneFor = epId
+        nextEpisode(1)
     }
 
     LaunchedEffect(r.seriesId, r.epId, r.epNumber) {
@@ -351,10 +389,12 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         playerRetry = 0
                         status = ""
                         durMs = player.duration.coerceAtLeast(0)
+                        // 新一集真正起播后，允许它播完时再次自动连播
+                        autoNextDoneFor = ""
                     }
                     Player.STATE_ENDED -> {
                         ready = false
-                        scope.launch { nextEpisode(1) }
+                        maybeAutoNext()
                     }
                     Player.STATE_BUFFERING -> if (ready) status = "缓冲中…"
                 }
@@ -395,6 +435,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
     LaunchedEffect(player) {
         var tick = 0
+        var endTicks = 0
         while (true) {
             if (ready) {
                 posMs = player.currentPosition
@@ -403,6 +444,13 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 val remain = durMs - posMs
                 // 参考腾讯 EpisodePreloadModule：剩余播放时间降到阈值内才预取下一集，避免起播就抢带宽
                 if (remain in 1..90_000L && epId.isNotBlank()) prefetchNext(epId)
+                // 兜底：硬件解码/个别设备偶尔不回调 STATE_ENDED 时，播放头停在片尾且 playWhenReady=true，连续确认后也自动下一集
+                if (durMs > 0 && posMs >= durMs - 250 && player.playWhenReady && !player.isPlaying) {
+                    endTicks++
+                    if (endTicks >= 2) { endTicks = 0; ready = false; maybeAutoNext() }
+                } else {
+                    endTicks = 0
+                }
             }
             tick++
             delay(500)
