@@ -14,6 +14,8 @@ SRC="$ROOT/sdk/openhongguo"
 OUT="${OUT:-$ROOT/app/libs/openhongguo-core.aar}"
 
 export PATH="$JAVA_HOME/bin:$(go env GOPATH)/bin:$PATH"
+# 固定 Go 工具链：Go 1.26.0 运行时在 Android 9 armeabi-v7a 会调用 futex_waitv(422) 被 seccomp SIGSYS 杀死；固定用已验证的 1.27.5
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.5}"
 cd "$SRC/bindings/mobile/core"
 go mod download
 gomobile bind -target android -androidapi 21 -javapkg dev.openhongguo -trimpath -ldflags="-s -w" \
