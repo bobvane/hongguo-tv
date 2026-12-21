@@ -20,10 +20,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import android.view.WindowManager
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.data.Updater
@@ -114,7 +125,7 @@ fun App() {
                         st.updateInfo = info
                         st.updatePct = -1
                         st.updateVisible = true
-                        FocusBus.request("update:later")
+                        FocusBus.request("update:now")
                     } else if (manual) st.showToast("当前已是最新版本")
                 }.onFailure {
                     if (manual) { st.updateErr = it.message ?: it.toString(); st.updateVisible = true }
@@ -130,6 +141,10 @@ fun App() {
                 Route.Login -> LoginScreen(st)
                 is Route.Detail -> DetailScreen(st, r)
                 is Route.Play -> PlayerScreen(st, r)
+            }
+            if (st.updateVisible) {
+                // 遮罩放在主窗口里：保证全屏压暗，Dialog 窗口只负责弹窗本身和焦点隔离
+                Box(Modifier.fillMaxSize().background(Color(0x99000000)))
             }
             UpdateDialog(st)
             st.toast?.let { msg ->
@@ -157,8 +172,47 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
     val scope = rememberCoroutineScope()
     if (!st.updateVisible) return
     val info = st.updateInfo
+    // 用独立 Dialog 窗口承载：焦点/按键困在弹窗内，不会漏到后面的主界面
+    Dialog(
+        onDismissRequest = { st.dismissUpdate() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
+    ) {
+    // 让 Dialog 窗口真正铺满全屏（默认高度 wrap_content 会导致遮罩只盖住弹窗那一条）
+    val view = LocalView.current
+    SideEffect {
+        (view.parent as? DialogWindowProvider)?.window?.apply {
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            setDimAmount(0f)
+        }
+    }
+    val prompt = info != null && st.updatePct !in 0..100 && st.updatePct != 101
+    var focusNow by remember { mutableStateOf(true) }
+    if (prompt) {
+        LaunchedEffect(info?.version) {
+            focusNow = true
+            delay(80)
+            FocusBus.request("update:now")
+        }
+    }
     Box(
-        Modifier.fillMaxSize().background(Color(0x99000000)),
+        Modifier.fillMaxSize()
+            .then(if (prompt) Modifier.onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.DirectionLeft, Key.DirectionRight -> {
+                        focusNow = !focusNow
+                        FocusBus.request(if (focusNow) "update:now" else "update:later")
+                        true
+                    }
+                    Key.DirectionUp, Key.DirectionDown -> true
+                    else -> false
+                }
+            } else Modifier),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -232,7 +286,7 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
                 }
             } else {
                 Row {
-                    TvButton("立即更新", onClick = {
+                    TvButton("立即升级", onClick = {
                         scope.launch {
                             st.updateErr = null
                             st.updatePct = 0
@@ -246,9 +300,10 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
                         }
                     }, primary = true, focusKey = "update:now")
                     Spacer(Modifier.width(10.dp))
-                    TvButton("稍后", onClick = { st.dismissUpdate() }, focusKey = "update:later")
+                    TvButton("取消", onClick = { st.dismissUpdate() }, focusKey = "update:later")
                 }
             }
         }
+    }
     }
 }
