@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -86,6 +88,7 @@ import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.TvButton
 import dev.openhongguo.Episode
+import dev.openhongguo.OpenhongguoException
 import dev.openhongguo.Season
 import dev.openhongguo.Stream
 import kotlinx.coroutines.CancellationException
@@ -244,7 +247,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
     }
 
-    suspend fun load(target: Episode, preferIdx: Int? = null, attempt: Int = 0) {
+    suspend fun load(target: Episode, preferIdx: Int? = null) {
         val token = ++loadToken
         err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false
         // 下一集已预缓存好：跳过网络解析与起播缓冲，直接本地播放（切集无停顿）
@@ -279,77 +282,90 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             }
         }
         autoNextDoneFor = ""
-        status = "解析播放地址…"
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
-        try {
-            val res = Repo.resolvePlayback(target.id)
+        var attempt = 0
+        // 网络失败不再退出/卡死：自动退避重试，每次重建客户端和连接，网络恢复后自动继续播放
+        while (true) {
             if (token != loadToken) return
-            val pb = res.playback
-            val list = pb.streams.sortedByDescending { it.height }
-            if (list.isEmpty()) { err = "没有可用的播放地址"; return }
-            streams = list
-            val qi = (preferIdx ?: 0).let { if (it !in list.indices) 0 else it }   // 默认最高清晰度（1080p）
-            qualityIdx = qi
-            val chosen = list[qi]
-            qualityDef = chosen.definition
-            val uri: Uri
-            if (pb.protected) {
-                val key = res.contentKey?.key ?: ""
-                if (key.isEmpty()) {
-                    err = "解密密钥获取失败：" + (res.contentKeyError?.message ?: "未知")
-                    return
-                }
-                val out = File(cacheDir, "${target.id}_${chosen.definition}.mp4")
-                if (!out.exists() || out.length() < 10_000) {
-                    val enc = File(cacheDir, "${target.id}_${chosen.definition}.enc")
-                    status = "下载中 0%"
-                    downloadTo(chosen.url, enc) { pct -> if (token == loadToken) status = "下载中 $pct%" }
-                    if (token != loadToken) return
-                    status = "解密中…"
-                    if (!CencDecryptor.decrypt(enc, out, key)) { err = "解密失败（密钥或文件结构不匹配）"; return }
-                    enc.delete()
-                }
-                uri = Uri.fromFile(out)
-            } else {
-                uri = Uri.parse(chosen.url)
-            }
-            if (token != loadToken) return
-            status = "缓冲中…"
-            player.setMediaItem(MediaItem.fromUri(uri))
-            val resume = Prefs.pos(target.id)
-            if (resume in 1_000..3_600_000) player.seekTo(resume)
-            player.setPlaybackSpeed(SPEEDS[speedIdx])
-            player.playWhenReady = false
-            player.prepare()
-            // 起播缓冲：只对网络流（非本地文件）等缓冲够 bufferSec 秒；本地完整文件直接播
-            if (uri.scheme != "file") {
-                val needMs = bufferSec * 1000L
-                val t0 = System.currentTimeMillis()
-                while (System.currentTimeMillis() - t0 < 20_000) {
-                    if (token != loadToken) return
-                    val dur = player.duration
-                    val buffered = player.bufferedPosition
-                    if (player.playbackState == Player.STATE_READY && (dur in 1..needMs || buffered >= needMs)) break
-                    if (player.playbackState == Player.STATE_ENDED) break
-                    status = "缓冲中 ${(buffered / 1000).coerceAtLeast(0)}s / ${bufferSec}s…"
-                    delay(100)
+            if (attempt == 0) status = "解析播放地址…"
+            try {
+                val res = Repo.resolvePlayback(target.id)
+                if (token != loadToken) return
+                val pb = res.playback
+                val list = pb.streams.sortedByDescending { it.height }
+                if (list.isEmpty()) { err = "没有可用的播放地址"; status = ""; return }
+                streams = list
+                val qi = (preferIdx ?: 0).let { if (it !in list.indices) 0 else it }   // 默认最高清晰度（1080p）
+                qualityIdx = qi
+                val chosen = list[qi]
+                qualityDef = chosen.definition
+                val uri: Uri
+                if (pb.protected) {
+                    val key = res.contentKey?.key ?: ""
+                    if (key.isEmpty()) {
+                        err = "解密密钥获取失败：" + (res.contentKeyError?.message ?: "未知"); status = ""
+                        return
+                    }
+                    val out = File(cacheDir, "${target.id}_${chosen.definition}.mp4")
+                    if (!out.exists() || out.length() < 10_000) {
+                        val enc = File(cacheDir, "${target.id}_${chosen.definition}.enc")
+                        status = "下载中 0%"
+                        downloadTo(chosen.url, enc) { pct -> if (token == loadToken) status = "下载中 $pct%" }
+                        if (token != loadToken) return
+                        status = "解密中…"
+                        if (!CencDecryptor.decrypt(enc, out, key)) { err = "解密失败（密钥或文件结构不匹配）"; status = ""; return }
+                        enc.delete()
+                    }
+                    uri = Uri.fromFile(out)
+                } else {
+                    uri = Uri.parse(chosen.url)
                 }
                 if (token != loadToken) return
-            }
-            started = true
-            player.playWhenReady = true
-            prunePlayCache(target.id)
-        } catch (t: Throwable) {
-            if (t is CancellationException) return
-            if (token != loadToken) return
-            if (attempt < 2) {
-                // 网络抖动/下载中断：自动重试（.part 断点续传），不弹错误框
-                status = "网络异常，正在重试（${attempt + 1}/2）…"
-                delay(1200L * (attempt + 1))
-                if (token == loadToken) load(target, preferIdx, attempt + 1)
-            } else {
-                err = t.message ?: t.toString()
+                status = "缓冲中…"
+                player.setMediaItem(MediaItem.fromUri(uri))
+                val resume = Prefs.pos(target.id)
+                if (resume in 1_000..3_600_000) player.seekTo(resume)
+                player.setPlaybackSpeed(SPEEDS[speedIdx])
+                player.playWhenReady = false
+                player.prepare()
+                // 起播缓冲：只对网络流（非本地文件）等缓冲够 bufferSec 秒；本地完整文件直接播
+                if (uri.scheme != "file") {
+                    val needMs = bufferSec * 1000L
+                    val t0 = System.currentTimeMillis()
+                    while (System.currentTimeMillis() - t0 < 20_000) {
+                        if (token != loadToken) return
+                        val dur = player.duration
+                        val buffered = player.bufferedPosition
+                        if (player.playbackState == Player.STATE_READY && (dur in 1..needMs || buffered >= needMs)) break
+                        if (player.playbackState == Player.STATE_ENDED) break
+                        status = "缓冲中 ${(buffered / 1000).coerceAtLeast(0)}s / ${bufferSec}s…"
+                        delay(100)
+                    }
+                    if (token != loadToken) return
+                }
+                started = true
+                player.playWhenReady = true
+                prunePlayCache(target.id)
+                if (token == loadToken) status = ""
+                return
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (token != loadToken) return
+                val retryable = t is java.io.IOException || (t is OpenhongguoException && t.retryable)
+                if (!retryable) {
+                    err = t.message ?: t.toString(); status = ""
+                    return
+                }
+                attempt++
+                val waitMs = when { attempt <= 2 -> 2000L; attempt <= 4 -> 4000L; else -> 6000L }
+                Repo.resetNetwork()
+                err = null
+                ready = false
+                status = "连接中断，${waitMs / 1000} 秒后自动重试（第 $attempt 次）…"
+                delay(waitMs)
+                if (token != loadToken) return
+                status = "正在重新连接（第 $attempt 次）…"
             }
         }
     }
@@ -506,7 +522,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     immersive -> { immersive = false; osdVisible = true; pokeKey++ }
                     !osdVisible -> { osdVisible = true; pokeKey++ }
                     popup != Popup.NONE -> popup = Popup.NONE
-                    err != null -> err = null
+                    err != null -> st.back()
                     else -> st.back()
                 }
                 return@onPreviewKeyEvent true
@@ -547,6 +563,34 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             // 竖屏剧在横屏里左右留模糊底；横屏剧自动铺满宽度（RESIZE_MODE_FIT）
             modifier = Modifier.fillMaxSize()
         )
+
+        // 加载 / 自动重试 / 错误提示（不抢焦点、不挡底部按钮；按 OK 立即重试，网络恢复自动继续播放）
+        if (!immersive && (err != null || !ready || status.startsWith("缓冲"))) {
+            Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xC71C1C26))
+                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 30.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (err != null) {
+                        Text("播放失败", fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Spacer(Modifier.height(8.dp))
+                        Text(err ?: "", fontSize = 13.sp, color = Color(0xE6FFFFFF), textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(12.dp))
+                        Text("按 OK 重试 · 按返回退出", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0x99FFFFFF))
+                    } else {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text(status.ifBlank { "准备中…" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
+                        if (!ready) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("连接失败会自动重试，无需退出清理后台", fontSize = 12.sp, color = Color(0x99FFFFFF))
+                        }
+                    }
+                }
+            }
+        }
 
         if (osdVisible && !immersive) {
             // 顶部：返回圆钮 + 剧名玻璃胶囊；右上：选集 / 清晰度 玻璃胶囊
@@ -623,10 +667,17 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                 fontSize = 18.sp, shape = CircleShape, padH = 0.dp,
                                 modifier = Modifier.focusRequester(playFocus)
                             ) {
-                                err = null
-                                if (player.isPlaying) player.pause()
-                                else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
-                                else player.play()
+                                if (!ready) {
+                                    // 加载失败/重试等待中按 OK：立即重新连接（不退出 App）
+                                    err = null
+                                    val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+                                    scope.launch { load(target, qualityIdx.takeIf { streams.isNotEmpty() }) }
+                                } else {
+                                    err = null
+                                    if (player.isPlaying) player.pause()
+                                    else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
+                                    else player.play()
+                                }
                             }
                             PvBtn("10 秒 »", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
                             PvBtn("下一集 ››", height = 40.dp, fontSize = 13.sp) { nextEpisode(1) }
