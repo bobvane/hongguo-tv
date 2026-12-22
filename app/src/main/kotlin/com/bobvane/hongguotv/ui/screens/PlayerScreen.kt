@@ -101,6 +101,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -177,13 +179,15 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var dialogFocusNext by remember { mutableStateOf(true) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
+    val decryptMutex = remember { Mutex() }
     // 播放缓存规则：只保留当前集 + 下一集，其余立即清掉（上限 1.5GB）
     fun prunePlayCache(curId: String) {
         val i = episodes.indexOfFirst { it.id == curId }
         val keep = LinkedHashSet<String>()
         keep.add(curId)
         episodes.getOrNull(i + 1)?.let { keep.add(it.id) }
-        PlayCache.cleanup(cacheDir, keep)
+        // 文件清理放到 IO 线程，避免播放/起播时卡主线程
+        scope.launch(Dispatchers.IO) { decryptMutex.withLock { runCatching { PlayCache.cleanup(cacheDir, keep) } } }
     }
     val bufferSec = remember { Prefs.bufferSec }
     val player = remember {
@@ -291,14 +295,19 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 val list = pb.streams.sortedByDescending { it.height }
                 val qi2 = qi.coerceIn(0, (list.size - 1).coerceAtLeast(0))
                 val chosen = list.getOrNull(qi2) ?: return@runCatching
-                val out = File(cacheDir, "${nxt.id}_${chosen.definition}.mp4")
-                if (!out.exists() || out.length() < 10_000) {
-                    val enc = File(cacheDir, "${nxt.id}_${chosen.definition}.enc")
-                    downloadTo(chosen.url, enc) { }
-                    CencDecryptor.decrypt(enc, out, key)
-                    enc.delete()
+                // 下载 + 解密全部在 IO 线程完成，绝不阻塞主线程/正在播放的画面
+                val pf = withContext(Dispatchers.IO) {
+                    val out = File(cacheDir, "${nxt.id}_${chosen.definition}.mp4")
+                    if (!out.exists() || out.length() < 10_000) {
+                        val enc = File(cacheDir, "${nxt.id}_${chosen.definition}.enc")
+                        downloadTo(chosen.url, enc) { }
+                        Log.d("ohg", "prefetch decrypt ${nxt.id} thread=${Thread.currentThread().name}")
+                        val ok = decryptMutex.withLock { CencDecryptor.decrypt(enc, out, key) }
+                        if (ok) enc.delete()
+                    }
+                    if (out.exists() && out.length() > 10_000) Prefetched(nxt, out, list, qi2, cookieAtStart) else null
                 }
-                if (out.exists() && out.length() > 10_000) prefetched = Prefetched(nxt, out, list, qi2, cookieAtStart)
+                if (pf != null) prefetched = pf
             }
             prefetchEpId = null
         }
@@ -332,8 +341,10 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
         // 缓存目录里已经有这一集的已解密文件（预取完成但状态丢失等）：直接本地播放
         if (preferIdx == null) {
-            val cached = cacheDir.listFiles { f -> f.name.startsWith("${target.id}_") && f.name.endsWith(".mp4") && f.length() > 10_000 }
-                ?.maxByOrNull { it.length() }
+            val cached = withContext(Dispatchers.IO) {
+                cacheDir.listFiles { f -> f.name.startsWith("${target.id}_") && f.name.endsWith(".mp4") && f.length() > 10_000 }
+                    ?.maxByOrNull { it.length() }
+            }
             if (cached != null) {
                 playLocal(target, cached)
                 return
@@ -372,8 +383,13 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         downloadTo(chosen.url, enc) { pct -> if (token == loadToken) status = "下载中 $pct%" }
                         if (token != loadToken) return
                         status = "解密中…"
-                        if (!CencDecryptor.decrypt(enc, out, key)) { err = "解密失败（密钥或文件结构不匹配）"; status = ""; return }
-                        enc.delete()
+                        val decrypted = withContext(Dispatchers.IO) {
+                            Log.d("ohg", "load decrypt ${target.id} thread=${Thread.currentThread().name}")
+                            val ok = decryptMutex.withLock { CencDecryptor.decrypt(enc, out, key) }
+                            if (ok) enc.delete()
+                            ok
+                        }
+                        if (!decrypted) { err = "解密失败（密钥或文件结构不匹配）"; status = ""; return }
                     }
                     uri = Uri.fromFile(out)
                 } else {
@@ -770,8 +786,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     stableTicks = 0
                 }
                 val remain = durMs - posMs
-                // 参考腾讯 EpisodePreloadModule：剩余播放时间降到阈值内才预取下一集，避免起播就抢带宽
-                if (remain in 1..90_000L && epId.isNotBlank()) prefetchNext(epId)
+                // 参考腾讯 EpisodePreloadModule：剩余播放时间降到 60 秒内才预取下一集（解密在 IO 线程，不卡主线程）
+                if (remain in 1..60_000L && epId.isNotBlank()) prefetchNext(epId)
                 // 兜底：硬件解码/个别设备偶尔不回调 STATE_ENDED 时，播放头停在片尾且 playWhenReady=true，连续确认后也自动下一集
                 if (durMs > 0 && posMs >= durMs - 250 && player.playWhenReady && !player.isPlaying && !manualPaused) {
                     endTicks++
