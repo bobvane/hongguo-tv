@@ -49,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
@@ -164,6 +166,9 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var pokeKey by remember { mutableIntStateOf(0) }
     var immersive by remember { mutableStateOf(false) }
     var netTick by remember { mutableIntStateOf(0) }
+    var showNextSeason by remember { mutableStateOf(false) }
+    var nextSeasonCountdown by remember { mutableIntStateOf(5) }
+    var dialogFocusNext by remember { mutableStateOf(true) }
 
     val cacheDir = remember { File(ctx.cacheDir, "play").apply { mkdirs() } }
     // 播放缓存规则：只保留当前集 + 下一集，其余立即清掉（上限 1.5GB）
@@ -392,6 +397,68 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
     }
 
+    suspend fun ensureSeasons() {
+        if (seasons.isEmpty()) {
+            runCatching { Repo.seasons(seasonSeriesId) }.onSuccess { album ->
+                if (album.seasons.isNotEmpty()) {
+                    seasons = album.seasons
+                    val i = album.seasons.indexOfFirst { it.seriesId == seasonSeriesId }
+                    if (i >= 0) seasonIdx = i
+                }
+            }
+        }
+    }
+    /** 当前季的下一季（按季序号 index 取最近的一季，避免季列表顺序异常）。 */
+    fun nextSeasonPair(): Pair<Int, Season>? {
+        val cur = seasons.getOrNull(seasonIdx)
+        if (cur != null) {
+            val cand = seasons.withIndex().filter { it.value.index > cur.index }.minByOrNull { it.value.index }
+            if (cand != null) return cand.index to cand.value
+        }
+        val ni = seasonIdx + 1
+        return if (ni in seasons.indices) ni to seasons[ni] else null
+    }
+    fun cancelNextSeason() {
+        showNextSeason = false
+        osdVisible = true
+        pokeKey++
+        scope.launch {
+            delay(120)
+            runCatching { playFocus.requestFocus() }
+        }
+    }
+    fun jumpNextSeason() {
+        val pair = nextSeasonPair() ?: return
+        val (ni, sn) = pair
+        showNextSeason = false
+        popup = Popup.NONE
+        osdVisible = true
+        seasonIdx = ni
+        seasonSeriesId = sn.seriesId
+        ready = false; playing = false; started = false; err = null
+        status = "正在进入下一季…"
+        scope.launch {
+            var attempt = 0
+            while (true) {
+                if (seasonSeriesId != sn.seriesId || seasonIdx != ni) return@launch
+                if (attempt > 0) status = "正在重新连接（第 $attempt 次）…"
+                val eps = runCatching { Repo.listEpisodes(sn.seriesId) }.getOrNull().orEmpty()
+                if (eps.isNotEmpty()) {
+                    episodes = eps
+                    val first = eps.firstOrNull { it.number == 1 } ?: eps.minByOrNull { it.number } ?: eps.first()
+                    load(first)
+                    return@launch
+                }
+                attempt++
+                Repo.resetNetwork()
+                val waitMs = when { attempt <= 2 -> 2000L; attempt <= 4 -> 4000L; else -> 6000L }
+                status = "连接中断，${waitMs / 1000} 秒后自动重试（第 $attempt 次）…"
+                val tickAt = netTick
+                var waited = 0L
+                while (waited < waitMs && seasonSeriesId == sn.seriesId && netTick == tickAt) { delay(150); waited += 150 }
+            }
+        }
+    }
     fun nextEpisode(step: Int = 1) {
         scope.launch {
             var eps = episodes
@@ -402,13 +469,40 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             }
             val idx = eps.indexOfFirst { it.id == epId }
             val nxt = if (idx >= 0) eps.getOrNull(idx + step) else null
-            if (nxt != null) load(nxt) else st.showToast(if (step > 0) "已经是最后一集了" else "已经是第一集了")
+            if (nxt != null) {
+                load(nxt)
+            } else if (step > 0 && idx >= 0) {
+                // 本季最后一集：如果有下一季，弹出 5 秒自动跳转提示
+                ensureSeasons()
+                if (nextSeasonPair() != null) {
+                    popup = Popup.NONE
+                    osdVisible = true
+                    showNextSeason = true
+                } else {
+                    st.showToast("已经是最后一集了")
+                }
+            } else {
+                st.showToast(if (step > 0) "已经是最后一集了" else "已经是第一集了")
+            }
         }
     }
     fun maybeAutoNext() {
         if (autoNextDoneFor == epId) return
         autoNextDoneFor = epId
         nextEpisode(1)
+    }
+
+    // 本季最后一集播完：默认焦点在「下一季」，5 秒倒计时不操作自动跳转下一季
+    LaunchedEffect(showNextSeason) {
+        if (showNextSeason) {
+            dialogFocusNext = true
+            nextSeasonCountdown = 5
+            while (showNextSeason && nextSeasonCountdown > 0) {
+                delay(1000)
+                if (showNextSeason) nextSeasonCountdown -= 1
+            }
+            if (showNextSeason && nextSeasonCountdown <= 0) jumpNextSeason()
+        }
     }
 
     LaunchedEffect(r.seriesId, r.epId, r.epNumber) {
@@ -539,8 +633,9 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             .onPreviewKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
-                // 返回键自己接管：全屏 → 退出全屏；控制栏隐藏 → 显示控制栏；弹窗 → 关弹窗；错误框 → 关错误框；否则离开播放页
+                // 返回键自己接管：本季弹窗 → 取消；全屏 → 退出全屏；控制栏隐藏 → 显示控制栏；弹窗 → 关弹窗；错误框 → 退出；否则离开播放页
                 when {
+                    showNextSeason -> cancelNextSeason()
                     immersive -> { immersive = false; osdVisible = true; pokeKey++ }
                     !osdVisible -> { osdVisible = true; pokeKey++ }
                     popup != Popup.NONE -> popup = Popup.NONE
@@ -549,7 +644,18 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 }
                 return@onPreviewKeyEvent true
             }
-            when {
+            if (showNextSeason) {
+                // 本季结束弹窗：左右切换「下一季 / 取消」，OK 确认；上下吞掉，不把焦点漏到下面控制栏
+                when (ev.key) {
+                    Key.DirectionLeft, Key.DirectionRight -> { dialogFocusNext = !dialogFocusNext; true }
+                    Key.DirectionUp, Key.DirectionDown -> true
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        if (dialogFocusNext) jumpNextSeason() else cancelNextSeason()
+                        true
+                    }
+                    else -> false
+                }
+            } else when {
                 // 全屏：任意键退出全屏并显示控制栏
                 immersive -> { immersive = false; osdVisible = true; pokeKey++; true }
                 // 控制栏隐藏：任意键先把控制栏叫出来（不触发按钮）
@@ -587,7 +693,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         )
 
         // 加载 / 自动重试 / 错误提示（不抢焦点、不挡底部按钮；按 OK 立即重试，网络恢复自动继续播放）
-        if (!immersive && (err != null || !ready || status.startsWith("缓冲"))) {
+        if (!immersive && (err != null || (!ready && !started) || status.startsWith("缓冲"))) {
             Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
                 Column(
                     Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xC71C1C26))
@@ -833,6 +939,38 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             }
             Popup.NONE -> {}
         }
+
+        // ===== 本季最后一集结束弹窗：下一季（5 秒倒计时自动跳转） / 取消 =====
+        if (showNextSeason) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x99000000)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    Modifier.width(560.dp).clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xF21C1C26)).border(1.dp, Color(0x3DFFFFFF), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 28.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("本季已播完", fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    Text("是否跳转下一季？", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xE6FFFFFF))
+                    Spacer(Modifier.height(6.dp))
+                    Text("${nextSeasonCountdown} 秒后自动播放下一季", fontSize = 13.sp, color = Color(0xB3FFFFFF))
+                    Spacer(Modifier.height(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PvBtn(
+                            "下一季（${nextSeasonCountdown}s）", primary = true, width = 180.dp, height = 44.dp,
+                            fontSize = 14.sp, forceFocused = dialogFocusNext
+                        ) { jumpNextSeason() }
+                        PvBtn(
+                            "取消", width = 112.dp, height = 44.dp, fontSize = 14.sp,
+                            forceFocused = !dialogFocusNext
+                        ) { cancelNextSeason() }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -898,12 +1036,14 @@ private fun PvBtn(
     shape: Shape = RoundedCornerShape(50),
     fullWidth: Boolean = false,
     padH: Dp = 14.dp,
+    forceFocused: Boolean? = null,
     content: (@Composable (Color) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
+    val focusedState by interaction.collectIsFocusedAsState()
+    val focused = forceFocused ?: focusedState
     val bg = when {
         focused -> Color.White
         primary || selected -> Color(0x3DFFFFFF)
