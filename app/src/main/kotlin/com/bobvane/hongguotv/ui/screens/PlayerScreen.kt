@@ -149,6 +149,12 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var err by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
+    var wantPlaying by remember { mutableStateOf(false) }
+    var manualPaused by remember { mutableStateOf(false) }
+    var pausedPosMs by remember { mutableLongStateOf(0L) }
+    var decoderBroken by remember { mutableStateOf(false) }
+    var decoderRecovering by remember { mutableStateOf(false) }
+    var decoderRetries by remember { mutableIntStateOf(0) }
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
     var speedIdx by remember { mutableIntStateOf(1) }
@@ -192,6 +198,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
     // 直接播本地已解密缓存（预取好的下一集/已缓存集）：不走网络解析，断网也能连播
     fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null) {
+        // 同一集重载/重试时保留用户暂停状态；换集则恢复播放
+        val keepPaused = manualPaused && target.id == curEp
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
         if (list != null) {
@@ -212,8 +220,36 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         player.setPlaybackSpeed(SPEEDS[speedIdx])
         player.prepare()
         started = true
-        player.playWhenReady = true
+        decoderRecovering = false
+        if (!keepPaused) { manualPaused = false; decoderBroken = false; decoderRetries = 0 }
+        player.playWhenReady = !keepPaused
+        Log.d("ohg", "playLocal ${target.id} keepPaused=$keepPaused pos=${player.currentPosition}")
         prunePlayCache(target.id)
+    }
+
+    /** 解码器异常时直接用已解密缓存重建播放器（不走网络解析、不触发重连卡片）；返回 false 表示没有本地缓存文件。 */
+    fun recoverLocal(target: Episode, posMs: Long, keepPaused: Boolean, reason: String): Boolean {
+        val file = cacheDir.listFiles { f -> f.name.startsWith("${target.id}_") && f.name.endsWith(".mp4") && f.length() > 10_000 }
+            ?.maxByOrNull { it.length() } ?: return false
+        loadToken++
+        err = null
+        status = ""
+        epId = target.id; epNumber = target.number; curEp = target.id
+        val qDef = file.name.removePrefix("${target.id}_").removeSuffix(".mp4").takeIf { it.isNotBlank() && !it.contains(".") }
+        if (qDef != null) qualityDef = qDef
+        decoderRecovering = true
+        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+        val seekPos = posMs.coerceAtLeast(0)
+        if (seekPos > 0) player.seekTo(seekPos)
+        player.setPlaybackSpeed(SPEEDS[speedIdx])
+        player.playWhenReady = false
+        manualPaused = keepPaused
+        if (!keepPaused) decoderBroken = false
+        player.prepare()
+        player.playWhenReady = !keepPaused
+        started = true
+        Log.d("ohg", "recoverLocal ep=${target.id} pos=$seekPos keepPaused=$keepPaused reason=$reason q=$qDef")
+        return true
     }
 
 
@@ -270,7 +306,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
     suspend fun load(target: Episode, preferIdx: Int? = null) {
         val token = ++loadToken
-        err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false
+        val keepPaused = manualPaused && target.id == curEp
+        err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false; decoderRecovering = false
         // 下一集已预缓存好：跳过网络解析与起播缓冲，直接本地播放（切集无停顿）
         fun canUsePrefetch(pf: Prefetched?): Boolean =
             preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() &&
@@ -366,7 +403,10 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     if (token != loadToken) return
                 }
                 started = true
-                player.playWhenReady = true
+                decoderRecovering = false
+                if (!keepPaused) { manualPaused = false; decoderBroken = false }
+                player.playWhenReady = !keepPaused
+                Log.d("ohg", "load ready ${target.id} keepPaused=$keepPaused pos=${player.currentPosition}")
                 prunePlayCache(target.id)
                 if (token == loadToken) status = ""
                 return
@@ -394,6 +434,134 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 if (token != loadToken) return
                 status = if (netTick != tickAtWait) "网络已恢复，正在重新连接…" else "正在重新连接（第 $attempt 次）…"
             }
+        }
+    }
+
+    /** 用户按暂停：记录精确位置并保存，避免解码器恢复/重试后位置回退。 */
+    fun pausePlayback() {
+        pausedPosMs = player.currentPosition.coerceAtLeast(0)
+        Prefs.savePos(curEp, pausedPosMs)
+        manualPaused = true
+        player.pause()
+        Log.d("ohg", "user pause pos=$pausedPosMs")
+    }
+
+    /** 用户按播放 / 错误后按 OK：按当前状态选择本地恢复或继续播放；绝不自动被错误重试触发。 */
+    fun resumePlayback() {
+        val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+        val wasBroken = decoderBroken || err != null || !started || player.playbackState == Player.STATE_IDLE
+        manualPaused = false
+        decoderBroken = false
+        decoderRetries = 0
+        playerRetry = 0
+        if (decoderRecovering) {
+            Log.d("ohg", "user play during decoder recovery pos=${player.currentPosition}")
+            runCatching { player.play() }
+            return
+        }
+        if (wasBroken) {
+            err = null
+            val pos = pausedPosMs
+            if (recoverLocal(target, pos, keepPaused = false, reason = "user-play")) {
+                Log.d("ohg", "user play -> local recover pos=$pos")
+            } else {
+                scope.launch { load(target, qualityIdx.takeIf { streams.isNotEmpty() }) }
+            }
+            return
+        }
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        player.play()
+        Log.d("ohg", "user play pos=${player.currentPosition}")
+    }
+
+    fun newEpisodeReset() {
+        manualPaused = false
+        pausedPosMs = 0L
+        decoderBroken = false
+        decoderRecovering = false
+        decoderRetries = 0
+        playerRetry = 0
+    }
+
+    /** ExoPlayer onPlayerError：解码器/MediaCodec 异常与网络/IO 异常分开处理。 */
+    fun handlePlayerError(error: PlaybackException) {
+        val decoderErr = isDecoderPlaybackError(error)
+        if (!manualPaused) {
+            val p = player.currentPosition.coerceAtLeast(0)
+            if (p > 0) pausedPosMs = p   // 记录当前播放位置，错误后重试/恢复都从这里继续
+        }
+        Log.d("ohg", "playerError code=${error.errorCodeName} decoder=$decoderErr manualPaused=$manualPaused wantPlaying=$wantPlaying pausedPos=$pausedPosMs decoderRetries=$decoderRetries playerRetry=$playerRetry msg=${error.message} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message}")
+        if (decoderErr) {
+            val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+            if (manualPaused) {
+                decoderRetries++
+                val pos = if (pausedPosMs > 0) pausedPosMs else player.currentPosition.coerceAtLeast(0)
+                pausedPosMs = pos
+                Prefs.savePos(curEp, pos)
+                if (decoderRetries <= 1) {
+                    decoderRecovering = true
+                    err = null
+                    status = ""
+                    Log.d("ohg", "decoder error while paused -> silent local recovery #$decoderRetries pos=$pos")
+                    scope.launch {
+                        delay(120)
+                        val keep = manualPaused
+                        if (!recoverLocal(target, if (keep) pausedPosMs else pos, keepPaused = keep, reason = "paused-decoder-error")) {
+                            decoderRecovering = false
+                            if (keep) {
+                                decoderBroken = true; ready = false; started = true; err = null; status = ""
+                            } else {
+                                load(target, qualityIdx.takeIf { streams.isNotEmpty() })
+                            }
+                        }
+                    }
+                } else {
+                    decoderRecovering = false
+                    decoderBroken = true
+                    ready = false; started = true; err = null; status = ""
+                    Log.d("ohg", "decoder error while paused -> recovery capped; waiting for user play")
+                }
+            } else {
+                decoderRetries++
+                val pos = player.currentPosition.coerceAtLeast(0)
+                if (decoderRetries <= 2) {
+                    decoderRecovering = true
+                    err = null
+                    status = ""
+                    Log.d("ohg", "decoder error while playing -> local recovery #$decoderRetries pos=$pos")
+                    scope.launch {
+                        delay(350)
+                        if (manualPaused) {
+                            val p = if (pausedPosMs > 0) pausedPosMs else pos
+                            if (!recoverLocal(target, p, keepPaused = true, reason = "paused-during-decoder-recovery")) {
+                                decoderRecovering = false; decoderBroken = true; ready = false; started = true
+                            }
+                        } else {
+                            if (!recoverLocal(target, pos, keepPaused = false, reason = "playing-decoder-error")) {
+                                decoderRecovering = false
+                                load(target, qualityIdx.takeIf { streams.isNotEmpty() })
+                            }
+                        }
+                    }
+                } else {
+                    decoderRecovering = false
+                    ready = false; started = true
+                    err = "解码器异常（硬件解码失败）"
+                    status = ""
+                    Log.d("ohg", "decoder error while playing -> cap reached")
+                }
+            }
+        } else if (playerRetry < 2) {
+            playerRetry++
+            status = "播放出错，正在自动重试（$playerRetry/2）…"
+            scope.launch {
+                delay(900)
+                val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+                load(target, qualityIdx.takeIf { streams.isNotEmpty() })
+            }
+        } else {
+            err = "播放失败：${error.errorCodeName} ${error.message ?: ""}"
+            status = ""
         }
     }
 
@@ -435,6 +603,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         osdVisible = true
         seasonIdx = ni
         seasonSeriesId = sn.seriesId
+        newEpisodeReset()
         ready = false; playing = false; started = false; err = null
         status = "正在进入下一季…"
         scope.launch {
@@ -470,6 +639,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             val idx = eps.indexOfFirst { it.id == epId }
             val nxt = if (idx >= 0) eps.getOrNull(idx + step) else null
             if (nxt != null) {
+                newEpisodeReset()
                 load(nxt)
             } else if (step > 0 && idx >= 0) {
                 // 本季最后一集：如果有下一季，弹出 5 秒自动跳转提示
@@ -527,10 +697,11 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(s: Int) {
+                Log.d("ohg", "state=$s pos=${player.currentPosition} manualPaused=$manualPaused decoderRecovering=$decoderRecovering")
                 when (s) {
                     Player.STATE_READY -> {
                         ready = true
-                        playerRetry = 0
+                        decoderRecovering = false
                         status = ""
                         durMs = player.duration.coerceAtLeast(0)
                         // 新一集真正起播后，允许它播完时再次自动连播
@@ -538,9 +709,19 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     }
                     Player.STATE_ENDED -> {
                         ready = false
+                        decoderRecovering = false
                         maybeAutoNext()
                     }
                     Player.STATE_BUFFERING -> if (ready) status = "缓冲中…"
+                }
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                wantPlaying = playWhenReady
+                Log.d("ohg", "playWhenReady=$playWhenReady reason=$reason manualPaused=$manualPaused")
+                // 暂停状态下任何非用户主动的自动起播都立即按回暂停
+                if (playWhenReady && manualPaused) {
+                    Log.d("ohg", "blocked auto-resume while paused (reason=$reason)")
+                    player.pause()
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -548,17 +729,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 if (isPlaying && status.startsWith("缓冲")) status = ""
             }
             override fun onPlayerError(error: PlaybackException) {
-                if (playerRetry < 2) {
-                    playerRetry++
-                    status = "播放出错，正在自动重试（$playerRetry/2）…"
-                    scope.launch {
-                        delay(900)
-                        val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
-                        load(target, qualityIdx)
-                    }
-                } else {
-                    err = "播放失败：${error.errorCodeName} ${error.message ?: ""}"
-                }
+                handlePlayerError(error)
             }
         }
         player.addListener(l)
@@ -580,16 +751,29 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     LaunchedEffect(player) {
         var tick = 0
         var endTicks = 0
+        var stableTicks = 0
+        var stableEp = ""
         while (true) {
             if (ready) {
                 posMs = player.currentPosition
                 if (player.duration > 0) durMs = player.duration
                 if (tick % 10 == 0) Prefs.savePos(curEp, posMs)
+                if (epId != stableEp) { stableEp = epId; stableTicks = 0 }
+                // 连续稳定播放 10 秒才清零重试计数，避免每次 READY 都清零造成错误无限重试
+                if (player.isPlaying && wantPlaying && !manualPaused) {
+                    stableTicks++
+                    if (stableTicks == 20) {
+                        if (decoderRetries != 0 || playerRetry != 0) Log.d("ohg", "stable playback 10s -> reset retry counters")
+                        decoderRetries = 0; playerRetry = 0
+                    }
+                } else {
+                    stableTicks = 0
+                }
                 val remain = durMs - posMs
                 // 参考腾讯 EpisodePreloadModule：剩余播放时间降到阈值内才预取下一集，避免起播就抢带宽
                 if (remain in 1..90_000L && epId.isNotBlank()) prefetchNext(epId)
                 // 兜底：硬件解码/个别设备偶尔不回调 STATE_ENDED 时，播放头停在片尾且 playWhenReady=true，连续确认后也自动下一集
-                if (durMs > 0 && posMs >= durMs - 250 && player.playWhenReady && !player.isPlaying) {
+                if (durMs > 0 && posMs >= durMs - 250 && player.playWhenReady && !player.isPlaying && !manualPaused) {
                     endTicks++
                     if (endTicks >= 2) { endTicks = 0; ready = false; maybeAutoNext() }
                 } else {
@@ -628,6 +812,43 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
     }
 
+    // Debug-only 故障注入：用 adb broadcast 模拟解码器/网络错误，验证错误分类与暂停保持（Release 不包含）
+    if (com.bobvane.hongguotv.BuildConfig.DEBUG) {
+        DisposableEffect(Unit) {
+            val br = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
+                    when (intent?.action) {
+                        "com.bobvane.hongguotv.DEBUG_DECODER_ERROR" -> {
+                            Log.d("ohg", "DEBUG inject decoder error manualPaused=$manualPaused pos=${player.currentPosition}")
+                            handlePlayerError(PlaybackException(
+                                "injected decoder error",
+                                RuntimeException("Decoder failed: OMX.realtek.video.dec.hevc ERROR(0x80001001)"),
+                                PlaybackException.ERROR_CODE_DECODING_FAILED
+                            ))
+                        }
+                        "com.bobvane.hongguotv.DEBUG_NETWORK_ERROR" -> {
+                            Log.d("ohg", "DEBUG inject network error")
+                            handlePlayerError(PlaybackException(
+                                "injected network error",
+                                java.io.IOException("injected network failure"),
+                                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                            ))
+                        }
+                    }
+                }
+            }
+            val filter = android.content.IntentFilter().apply {
+                addAction("com.bobvane.hongguotv.DEBUG_DECODER_ERROR")
+                addAction("com.bobvane.hongguotv.DEBUG_NETWORK_ERROR")
+            }
+            val ok = runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(br, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+                else ctx.registerReceiver(br, filter)
+            }.isSuccess
+            onDispose { if (ok) runCatching { ctx.unregisterReceiver(br) } }
+        }
+    }
+
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocus).focusable()
             .onPreviewKeyEvent { ev ->
@@ -658,8 +879,12 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             } else when {
                 // 全屏：任意键退出全屏并显示控制栏
                 immersive -> { immersive = false; osdVisible = true; pokeKey++; true }
-                // 控制栏隐藏：任意键先把控制栏叫出来（不触发按钮）
-                !osdVisible -> { osdVisible = true; pokeKey++; true }
+                // 控制栏隐藏：任意键先叫出控制栏；错误卡片时按 OK 直接重试（符合「按 OK 重试」提示）
+                !osdVisible -> {
+                    osdVisible = true; pokeKey++
+                    if (err != null && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)) resumePlayback()
+                    true
+                }
                 else -> { pokeKey++; false }
             }
         }
@@ -791,21 +1016,12 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             PvBtn("‹‹ 上一集", height = 40.dp, fontSize = 13.sp) { nextEpisode(-1) }
                             PvBtn("« 10 秒", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
                             PvBtn(
-                                if (playing) "Ⅱ" else "▶", primary = true, width = 54.dp, height = 54.dp,
+                                if (wantPlaying) "Ⅱ" else "▶", primary = true, width = 54.dp, height = 54.dp,
                                 fontSize = 18.sp, shape = CircleShape, padH = 0.dp,
                                 modifier = Modifier.focusRequester(playFocus)
                             ) {
-                                if (!ready) {
-                                    // 加载失败/重试等待中按 OK：立即重新连接（不退出 App）
-                                    err = null
-                                    val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
-                                    scope.launch { load(target, qualityIdx.takeIf { streams.isNotEmpty() }) }
-                                } else {
-                                    err = null
-                                    if (player.isPlaying) player.pause()
-                                    else if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() }
-                                    else player.play()
-                                }
+                                err = null
+                                if (player.playWhenReady) pausePlayback() else resumePlayback()
                             }
                             PvBtn("10 秒 »", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
                             PvBtn("下一集 ››", height = 40.dp, fontSize = 13.sp) { nextEpisode(1) }
@@ -890,6 +1106,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                             width = 46.dp, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 0.dp
                                         ) {
                                             popup = Popup.NONE
+                                            newEpisodeReset()
                                             scope.launch { load(e) }
                                         }
                                     }
@@ -1076,6 +1293,25 @@ private fun PvBtn(
         if (content != null) content(fg)
         else Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
+}
+
+/** 判断 ExoPlayer 的 PlaybackException 是否属于解码器/MediaCodec 异常（不是网络/IO）。 */
+private fun isDecoderPlaybackError(error: PlaybackException): Boolean {
+    val code = error.errorCode
+    if (code in 4001..4006 || code == 7000 || code == 7001) return true
+    var t: Throwable? = error.cause
+    var depth = 0
+    while (t != null && depth < 8) {
+        val n = t.javaClass.name
+        val m = t.message ?: ""
+        if (n.contains("MediaCodec") || n.contains("CodecException") ||
+            m.contains("OMX", ignoreCase = true) ||
+            m.contains("Decoder failed", ignoreCase = true) ||
+            m.contains("MediaCodec", ignoreCase = true)) return true
+        t = t.cause
+        depth++
+    }
+    return false
 }
 
 private fun fmt(ms: Long): String {
