@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '0 3 */3 * *' # 每 3 天 03:00 UTC（北京时间 11:00；按每月 1/4/7/… 日，月末到月初可能间隔 1-3 天）
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force re-sync even if upstream SHA matches'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,7 +32,7 @@ jobs:
           CUR=$(cat sdk/UPSTREAM_SHA | tr -d '[:space:]')
           echo "upstream=$UP current=$CUR"
           echo "upstream=$UP" >> "$GITHUB_OUTPUT"
-          if [ -n "$UP" ] && [ "$UP" != "$CUR" ]; then
+          if [ -n "$UP" ] && { [ "$UP" != "$CUR" ] || [ "${{ inputs.force }}" = "true" ]; }; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -44,8 +49,15 @@ jobs:
           rm -rf sdk/openhongguo && mkdir -p sdk/openhongguo
           (cd /tmp/upstream && tar --exclude=.git -cf - .) | tar -xf - -C sdk/openhongguo
           if [ -s sdk/patches/hongguo-tv-sdk.patch ]; then
-            (cd sdk/openhongguo && git apply --whitespace=nowarn "$GITHUB_WORKSPACE/sdk/patches/hongguo-tv-sdk.patch")
+            # 必须在仓库根目录用 --directory 应用：在子目录 cd sdk/openhongguo 里 git apply 会把补丁路径判为外层仓库路径而静默跳过
+            git apply --directory=sdk/openhongguo --whitespace=nowarn sdk/patches/hongguo-tv-sdk.patch
           fi
+          # 补丁必须真正落到工作树，否则立即失败（避免上游更新后丢登录/sessionCookie/独立连接池等 fork 扩展）
+          test -f sdk/openhongguo/sdk/account.go
+          test -f sdk/openhongguo/sdk/douyinlogin.go
+          grep -q 'SessionCookie' sdk/openhongguo/sdk/options.go
+          grep -q 'dyQrStart' sdk/openhongguo/bindings/internal/dispatch/dispatch.go
+          grep -q 'ForceAttemptHTTP2:     false' sdk/openhongguo/adapters/httptransport/transport.go
           echo "${{ steps.check.outputs.upstream }}" > sdk/UPSTREAM_SHA
           git diff --stat | tail -5
 
