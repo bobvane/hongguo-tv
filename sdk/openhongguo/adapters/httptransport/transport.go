@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -24,9 +25,25 @@ type Transport struct {
 	logger sdk.Logger
 }
 
-// New 返回单个请求超时 30 秒的 Transport。
+// New 返回单个请求超时 20 秒的 Transport。
+// 红果TV fork：每个 SDK 客户端独占一个新的连接池（不复用全局 http.DefaultTransport），
+// 并强制 HTTP/1.1，避免共享 HTTP/2 连接卡死后所有重试都继续卡在同一条连接上。
 func New() *Transport {
-	return &Transport{client: &http.Client{Timeout: 30 * time.Second}}
+	tr := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   8 * time.Second,
+			KeepAlive: 15 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     false,
+		MaxIdleConns:          8,
+		MaxIdleConnsPerHost:   2,
+		IdleConnTimeout:       20 * time.Second,
+		TLSHandshakeTimeout:   8 * time.Second,
+		ResponseHeaderTimeout: 12 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
+	return &Transport{client: &http.Client{Timeout: 20 * time.Second, Transport: tr}}
 }
 
 // SetLogger 让每个请求的方法、脱敏后的 URL 和状态码写进 logger。
@@ -86,8 +103,13 @@ func (t *Transport) Do(ctx context.Context, req *sdk.Request) (*sdk.Response, er
 // guestCookieAllowed 只放行 SDK 为匿名设备构造的 Cookie；
 // 账号 Cookie（包括 session）一律拒绝。
 func guestCookieAllowed(value string) bool {
-	lower := strings.ToLower(value)
-	if strings.Contains(lower, "session") || strings.Contains(lower, "odin_tt") {
+	// 红果TV fork：允许两类 cookie：
+	//  1) 游客 cookie（install_id + ttreq + passport_csrf_token）
+	//  2) 登录后的账号 cookie（含 sessionid / sid_tt / uid_tt），可叠加在游客 cookie 后面
+	if strings.Contains(value, "sessionid=") || strings.Contains(value, "uid_tt=") || strings.Contains(value, "sid_tt=") {
+		return true
+	}
+	if strings.Contains(strings.ToLower(value), "session") || strings.Contains(strings.ToLower(value), "odin_tt") {
 		return false
 	}
 	return strings.Contains(value, "passport_csrf_token=;") &&

@@ -51,6 +51,8 @@ type Client struct {
 	resetter     deviceResetter
 	// durations 记住各集的时长，供 ListDanmaku 使用。
 	durations durationCache
+	// sessionCookie 是登录后的 Cookie 头，供账号接口附带到请求上。
+	sessionCookie string
 }
 
 // NewClient 根据 opts 创建客户端。Transport 和 ProfileStore 必填；
@@ -111,6 +113,7 @@ func NewClient(opts Options) (*Client, error) {
 		authProvider:   opts.AuthProvider,
 		logger:         opts.Logger, clock: opts.Clock,
 		apiOrigin: api, registerOrigin: reg, distOrigin: dist,
+		sessionCookie: strings.TrimSpace(opts.SessionCookie),
 	}, nil
 }
 
@@ -180,8 +183,10 @@ func sleepContext(ctx context.Context, wait time.Duration) error {
 }
 
 func (c *Client) doOnce(ctx context.Context, method, rawURL string, headers map[string]string, body []byte, attempt int) ([]byte, map[string]string, error) {
-	if err := refuseCredentialHeaders(headers); err != nil {
-		return nil, nil, err
+	if c.sessionCookie == "" {
+		if err := refuseCredentialHeaders(headers); err != nil {
+			return nil, nil, err
+		}
 	}
 	if headers == nil {
 		headers = map[string]string{}
@@ -189,12 +194,22 @@ func (c *Client) doOnce(ctx context.Context, method, rawURL string, headers map[
 	if _, ok := headers["Accept"]; !ok {
 		headers["Accept"] = "application/json"
 	}
+	if c.sessionCookie != "" {
+		if existing := headers["Cookie"]; existing != "" {
+			headers["Cookie"] = existing + "; " + c.sessionCookie
+		} else {
+			headers["Cookie"] = c.sessionCookie
+		}
+		headers["Passport-Sdk-Version"] = "6031190"
+	}
 	req := &Request{Method: method, URL: rawURL, Headers: headers, Body: body}
 	if err := c.authProvider.Apply(ctx, req); err != nil {
 		return nil, nil, err
 	}
-	if err := refuseCredentialHeaders(req.Headers); err != nil {
-		return nil, nil, err
+	if c.sessionCookie == "" {
+		if err := refuseCredentialHeaders(req.Headers); err != nil {
+			return nil, nil, err
+		}
 	}
 	resp, err := c.transport.Do(ctx, req)
 	if err != nil {

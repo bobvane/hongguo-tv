@@ -61,6 +61,9 @@ type Options struct {
 	// nil 表示默认的 2 次；sdk.Int(0) 表示关闭，交给调用方自己调用 ResetDevice。
 	// 换设备会覆盖 ProfileStore 里保存的档案，并通过 Logger 记一行日志。
 	DeviceResets *int
+	// SessionCookie 是登录后的 Cookie 头（"k=v; k2=v2"）。非空时
+	// 账号接口（UserInfo/FavoriteSeries/...）会把它和匿名 cookie 一起带上。
+	SessionCookie string
 }
 
 // Int 返回指向 v 的指针，用来设置 Options.DeviceResets 这类可选的整数字段，
