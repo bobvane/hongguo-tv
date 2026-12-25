@@ -16,7 +16,7 @@
 
 - 构建（本地）：`./gradlew :app:assembleDebug`（需 JDK 17 + Android SDK 35；模拟器自测加 `-PallAbis`）
 - 协议 AAR：`app/libs/openhongguo-core.aar`（openhongguo v0.4.1 + PR#30 补丁，见 `scripts/build-aar.sh`、`docs/SIGNING.md`）
-- 发布：打 tag `v*` → GitHub Actions 构建 `hongguo-tv-vX.Y.Z.apk` 并建 Release；`probe.yml` 每日探针
+- 发布：打 tag `v*` → GitHub Actions 构建 `hongguo-tv-vX.Y.Z.apk` 并建 Release；`sdk-upstream.yml` 每 3 天检测上游 SDK 并自动重建 AAR/提交（`poc/probe` 仅本地手动运行）
 
 ## 证据（`analysis/`）
 

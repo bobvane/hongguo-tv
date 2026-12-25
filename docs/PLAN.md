@@ -43,7 +43,7 @@ scripts/                     本地辅助脚本（抓取、验证、构建）
 docs/                        前置文档（本文件、PREMISE、FEASIBILITY、SIGNING、UI-NOTES）
 design/mockup.html           设计稿（基准界面）
 analysis/                    证据（manifest、build.prop、补丁等）
-.github/workflows/           release.yml（构建+发布）、probe.yml（接口探针）
+.github/workflows/           release.yml（构建+发布）、sdk-upstream.yml（上游 SDK 同步）
 poc/probe/                   签名链路探针（已跑通）
 ```
 
@@ -130,7 +130,7 @@ poc/probe/                   签名链路探针（已跑通）
 2. **固定版本 + 补丁**：`third_party/openhongguo` 钉 commit（v0.4.1）+ `patches/pr30.diff`；升级走 PR；
 3. **备用签名服务**：部署 `openhongguo-signer`（unidbg 跑官方 so，Docker）→ 在设置里可配 `SignerURL`（隐藏项/远端配置），内置签名失效时无需发版；
 4. **远端配置**：`https://raw.githubusercontent.com/bobvane/hongguo-tv/main/config/remote.json`（`api_hosts`、开关、`min_supported_version`、`signer_url`），拉取失败用内置默认；
-5. **定时探针**：`.github/workflows/probe.yml`（每日）跑 `poc/probe`（注册→搜索→分集→播放模型→取流），失败自动开 issue/通知；
+5. **定时探针**：原每日 `probe.yml` 已移除（fork 删除后 clone 失败；SDK 同步与发布 CI 已覆盖主链路），`poc/probe` 保留为本地手动探针，需要时按 README 用 `sdk/openhongguo` 运行；
 6. **预警信号**：watch `yangbin1322/hongguo-player` 的 release、openhongguo 的 issue/PR（`gh` 每日检查，变化即提示）。
 
 ## 8. 风险
@@ -150,7 +150,7 @@ poc/probe/                   签名链路探针（已跑通）
 - [x] fork `beilunyang/openhongguo` → `bobvane/openhongguo` 分支 `hongguo-tv-p30`（合入 PR#30）
 - [x] 新建 Android 工程（Gradle 8.9 / AGP 8.7.3 / Kotlin 2.0.21 / Compose），白/灰主题 token、D-pad 焦点、路由
 - [x] 补丁 AAR 入库（`app/libs/openhongguo-core.aar`，arm64-v8a + armeabi-v7a + x86_64）+ `scripts/build-aar.sh` 重建方法
-- [x] CI：`.github/workflows/release.yml`（tag→assembleRelease→Release 资产）+ `probe.yml`（每日探针）
+- [x] CI：`.github/workflows/release.yml`（tag→assembleRelease→Release 资产）+ `sdk-upstream.yml`（上游 SDK 同步；早期 `probe.yml` 已移除）
 - [x] 界面：首页（Hero + 热播精选 + 为你推荐）、找剧（热搜+搜索+结果网格）、排行、新剧、详情（选集/收藏/预约/下载预留）、我的（本机收藏/历史）、设置（白/灰主题）
 - [x] 接协议：discover / search / hotSearch / shortRank / newReleases / getSeries / listEpisodes / resolvePlayback（真实数据）
 - [x] 本地模拟器（Android 9 API 28 x86_64）实测通过；截图在 `analysis/s1-emulator-*.png`
