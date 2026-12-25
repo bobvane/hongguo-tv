@@ -63,16 +63,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        if: steps.check.outputs.changed == 'true' && steps.sync.outcome == 'success'
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages + NDK
+      - name: Setup Android SDK + NDK
         if: steps.check.outputs.changed == 'true' && steps.sync.outcome == 'success'
         id: android
         run: |
           set -e
-          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          # 用 runner 预装的 Android SDK；sdkmanager 在 cmdline-tools/<ver>/bin 下，不在默认 PATH 里
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if ! command -v sdkmanager >/dev/null 2>&1; then
+            for BIN in "$SDK_ROOT"/cmdline-tools/*/bin "$SDK_ROOT"/cmdline-tools/latest/bin; do
+              if [ -x "$BIN/sdkmanager" ]; then export PATH="$BIN:$PATH"; break; fi
+            done
+          fi
+          command -v sdkmanager
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-35" "build-tools;35.0.1" "ndk;27.2.12479018"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -124,7 +127,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create \
-            --title "SDK 上游同步失败（${{ steps.check.outputs.upstream }}）" \
-            --body "自动同步 beilunyang/openhongguo ${{ steps.check.outputs.upstream }} 失败（步骤结果：sync=${{ steps.sync.outcome }} android=${{ steps.android.outcome }} gomobile=${{ steps.gomobile.outcome }} build=${{ steps.build.outcome }} verify=${{ steps.verify.outcome }}）。详见 Actions 运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          EXISTING=$(gh issue list --state open --search "SDK 上游同步失败 in:title" --json number --jq 'length')
+          if [ "$EXISTING" = "0" ]; then
+            gh issue create \
+              --title "SDK 上游同步失败（${{ steps.check.outputs.upstream }}）" \
+              --body "自动同步 beilunyang/openhongguo ${{ steps.check.outputs.upstream }} 失败（步骤结果：sync=${{ steps.sync.outcome }} android=${{ steps.android.outcome }} gomobile=${{ steps.gomobile.outcome }} build=${{ steps.build.outcome }} verify=${{ steps.verify.outcome }}）。详见 Actions 运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          else
+            echo "已有打开的同步失败 issue，不重复创建"
+          fi
           exit 1
