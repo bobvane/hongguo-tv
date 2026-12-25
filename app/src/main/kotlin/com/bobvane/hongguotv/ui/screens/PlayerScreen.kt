@@ -157,6 +157,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var decoderBroken by remember { mutableStateOf(false) }
     var decoderRecovering by remember { mutableStateOf(false) }
     var decoderRetries by remember { mutableIntStateOf(0) }
+    var corruptRepairEp by remember { mutableStateOf("") }
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
     var speedIdx by remember { mutableIntStateOf(1) }
@@ -470,6 +471,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         decoderBroken = false
         decoderRetries = 0
         playerRetry = 0
+        corruptRepairEp = ""
         if (decoderRecovering) {
             Log.d("ohg", "user play during decoder recovery pos=${player.currentPosition}")
             runCatching { player.play() }
@@ -497,16 +499,18 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         decoderRecovering = false
         decoderRetries = 0
         playerRetry = 0
+        corruptRepairEp = ""
     }
 
     /** ExoPlayer onPlayerError：解码器/MediaCodec 异常与网络/IO 异常分开处理。 */
     fun handlePlayerError(error: PlaybackException) {
         val decoderErr = isDecoderPlaybackError(error)
+        val corruptErr = isCorruptSourceError(error)
         if (!manualPaused) {
             val p = player.currentPosition.coerceAtLeast(0)
             if (p > 0) pausedPosMs = p   // 记录当前播放位置，错误后重试/恢复都从这里继续
         }
-        Log.d("ohg", "playerError code=${error.errorCodeName} decoder=$decoderErr manualPaused=$manualPaused wantPlaying=$wantPlaying pausedPos=$pausedPosMs decoderRetries=$decoderRetries playerRetry=$playerRetry msg=${error.message} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message}")
+        Log.d("ohg", "playerError code=${error.errorCodeName} decoder=$decoderErr corrupt=$corruptErr manualPaused=$manualPaused wantPlaying=$wantPlaying pausedPos=$pausedPosMs decoderRetries=$decoderRetries playerRetry=$playerRetry msg=${error.message} cause=${error.cause?.javaClass?.simpleName}:${error.cause?.message}")
         if (decoderErr) {
             val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
             if (manualPaused) {
@@ -565,6 +569,43 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     err = "解码器异常（硬件解码失败）"
                     status = ""
                     Log.d("ohg", "decoder error while playing -> cap reached")
+                }
+            }
+        } else if (corruptErr) {
+            // 源文件/本地缓存损坏（如 Mp4Extractor Invalid NAL length）：删掉该集缓存，重新解析地址+下载+解密一次
+            val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
+            val pos = if (manualPaused) pausedPosMs else player.currentPosition.coerceAtLeast(0).let { p -> if (p > 0) p else pausedPosMs }
+            if (pos > 0) { pausedPosMs = pos; Prefs.savePos(curEp, pos) }
+            if (corruptRepairEp != target.id) {
+                corruptRepairEp = target.id
+                decoderRecovering = false
+                err = null
+                ready = false
+                started = false
+                status = "缓存文件损坏，正在重新下载…"
+                Log.d("ohg", "corrupt source error ep=${target.id} pos=$pos -> delete cache & re-download once")
+                player.stop()
+                if (prefetched?.ep?.id == target.id) { prefetched = null; prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null }
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        decryptMutex.withLock {
+                            runCatching { cacheDir.listFiles { f -> f.name.startsWith("${target.id}_") }?.forEach { it.delete() } }
+                        }
+                    }
+                    if (epId != target.id) return@launch
+                    load(target)
+                }
+            } else {
+                decoderRecovering = false
+                player.stop()
+                ready = false; started = true; playing = false
+                err = "源文件损坏（第 $epNumber 集解析失败）"
+                status = ""
+                Log.d("ohg", "corrupt source error ep=${target.id} -> repair already tried, waiting user")
+                scope.launch(Dispatchers.IO) {
+                    decryptMutex.withLock {
+                        runCatching { cacheDir.listFiles { f -> f.name.startsWith("${target.id}_") }?.forEach { it.delete() } }
+                    }
                 }
             }
         } else if (playerRetry < 2) {
@@ -850,12 +891,21 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                             ))
                         }
+                        "com.bobvane.hongguotv.DEBUG_CORRUPT_ERROR" -> {
+                            Log.d("ohg", "DEBUG inject corrupt source error manualPaused=$manualPaused pos=${player.currentPosition}")
+                            handlePlayerError(PlaybackException(
+                                "Source error",
+                                RuntimeException("Invalid NAL length"),
+                                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                            ))
+                        }
                     }
                 }
             }
             val filter = android.content.IntentFilter().apply {
                 addAction("com.bobvane.hongguotv.DEBUG_DECODER_ERROR")
                 addAction("com.bobvane.hongguotv.DEBUG_NETWORK_ERROR")
+                addAction("com.bobvane.hongguotv.DEBUG_CORRUPT_ERROR")
             }
             val ok = runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(br, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
@@ -1309,6 +1359,21 @@ private fun PvBtn(
         if (content != null) content(fg)
         else Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
+}
+
+/** 判断是否源文件/容器解析损坏（如 Mp4Extractor Invalid NAL length）。 */
+private fun isCorruptSourceError(error: PlaybackException): Boolean {
+    if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED) return true
+    var t: Throwable? = error.cause
+    var depth = 0
+    while (t != null && depth < 8) {
+        val n = t.javaClass.name
+        val m = t.message ?: ""
+        if (n.contains("ParserException") && (m.contains("Malformed", ignoreCase = true) || m.contains("Invalid NAL", ignoreCase = true))) return true
+        t = t.cause
+        depth++
+    }
+    return false
 }
 
 /** 判断 ExoPlayer 的 PlaybackException 是否属于解码器/MediaCodec 异常（不是网络/IO）。 */

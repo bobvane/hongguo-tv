@@ -36,6 +36,12 @@ jobs:
           VER="${NAME#v}"; VER="${VER%%-*}"
           IFS=. read -r MA MI PA <<< "$VER"
           MA=${MA:-0}; MI=${MI:-0}; PA=${PA:-0}
+          for PART in "$MA" "$MI" "$PA"; do
+            if ! printf '%s' "$PART" | grep -Eq '^[0-9]$'; then
+              echo "::error::version component '$PART' in '$NAME' must be a single digit 0-9 (carry at 10, e.g. 0.9.9 -> 1.0.0)"
+              exit 1
+            fi
+          done
           CODE=$(( MA*10000 + MI*100 + PA ))
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
