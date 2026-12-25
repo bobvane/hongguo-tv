@@ -28,8 +28,6 @@ type Config struct {
 	// SignerURL、SignerToken 见 sdk.Options：设置后由 openhongguo-signer 签名。
 	SignerURL   string `json:"signerUrl"`
 	SignerToken string `json:"signerToken"`
-	// SessionCookie 是登录后的 Cookie 头；空表示匿名。
-	SessionCookie string `json:"sessionCookie"`
 }
 
 // ParseConfig 解码 raw；raw 为空时返回零值。
@@ -54,7 +52,6 @@ func (cfg Config) Apply(opts *sdk.Options) {
 	opts.Device = cfg.Device
 	opts.SignerURL = cfg.SignerURL
 	opts.SignerToken = cfg.SignerToken
-	opts.SessionCookie = cfg.SessionCookie
 }
 
 // method 是一个可按名字调用的 SDK 方法：args 是参数数组的各项。
@@ -199,36 +196,6 @@ var methods = map[string]method{
 	}),
 	"resetDevice": func(ctx context.Context, c *sdk.Client, _ []json.RawMessage) (any, error) {
 		return nil, c.ResetDevice(ctx)
-	},
-	// ---- 抖音扫码登录 & 账号接口（红果 TV 端扩展） ----
-	"dyQrStart": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		return sdk.DyQrStart(ctx)
-	},
-	"dyQrPoll": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		var token, state string
-		if err := args2(a, &token, &state); err != nil {
-			return nil, err
-		}
-		return sdk.DyQrPoll(ctx, token, state)
-	},
-	"dyBind": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		var code, state string
-		if err := args2(a, &code, &state); err != nil {
-			return nil, err
-		}
-		return sdk.DyBind(ctx, code, state)
-	},
-	"userInfo": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		return c.UserInfo(ctx)
-	},
-	"favoriteSeries": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		return c.FavoriteSeries(ctx)
-	},
-	"subscribeList": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		return c.SubscribeList(ctx)
-	},
-	"msgCount": func(ctx context.Context, c *sdk.Client, a []json.RawMessage) (any, error) {
-		return c.MsgCount(ctx)
 	},
 }
 

@@ -19,11 +19,6 @@ func SignGET(pairs [][2]string, nowMillis int64, deviceID, versionName string, e
 	return signRequest("/reading/bookapi/search/tab/v", pairs, nowMillis, deviceID, versionName, nil, entropy)
 }
 
-// SignGETPath is SignGET for an arbitrary path.
-func SignGETPath(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, entropy *Entropy) (string, map[string]string) {
-	return signRequest(path, pairs, nowMillis, deviceID, versionName, nil, entropy)
-}
-
 // SignPOST signs one JSON body. The returned headers include the body stub.
 // The caller must send the same body bytes that were signed.
 func SignPOST(path string, pairs [][2]string, nowMillis int64, deviceID, versionName string, body []byte, entropy *Entropy) (string, map[string]string) {
