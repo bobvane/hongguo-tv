@@ -59,10 +59,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -147,6 +149,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var qualityIdx by remember { mutableIntStateOf(0) }
     var qualityDef by remember { mutableStateOf("") }
     var popup by remember { mutableStateOf(Popup.NONE) }
+    val epScroll = rememberScrollState()
+    val density = LocalDensity.current
     var status by remember { mutableStateOf("准备中…") }
     var err by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
@@ -160,6 +164,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var corruptRepairEp by remember { mutableStateOf("") }
     var posMs by remember { mutableLongStateOf(0L) }
     var durMs by remember { mutableLongStateOf(0L) }
+    var bufferedMs by remember { mutableLongStateOf(0L) }
     var speedIdx by remember { mutableIntStateOf(1) }
     var curEp by remember { mutableStateOf(r.epId) }
     var loadToken by remember { mutableIntStateOf(0) }
@@ -200,6 +205,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     }
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val popupCurrentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var popupCurrentFocused by remember { mutableStateOf(false) }
 
     // 直接播本地已解密缓存（预取好的下一集/已缓存集）：不走网络解析，断网也能连播
     fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null) {
@@ -219,6 +226,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         prefetchJob?.cancel(); prefetchJob = null; prefetchEpId = null
         autoNextDoneFor = ""
         status = ""
+        bufferedMs = 0L
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
         val resume0 = Prefs.pos(target.id)
         if (resume0 in 1_000..3_600_000) player.seekTo(resume0)
@@ -317,7 +325,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     suspend fun load(target: Episode, preferIdx: Int? = null) {
         val token = ++loadToken
         val keepPaused = manualPaused && target.id == curEp
-        err = null; ready = false; playing = false; posMs = 0; durMs = 0; started = false; decoderRecovering = false
+        err = null; ready = false; playing = false; posMs = 0; durMs = 0; bufferedMs = 0L; started = false; decoderRecovering = false
         // 下一集已预缓存好：跳过网络解析与起播缓冲，直接本地播放（切集无停顿）
         fun canUsePrefetch(pf: Prefetched?): Boolean =
             preferIdx == null && pf != null && pf.ep.id == target.id && pf.file.exists() &&
@@ -814,6 +822,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             if (ready) {
                 posMs = player.currentPosition
                 if (player.duration > 0) durMs = player.duration
+                bufferedMs = maxOf(player.bufferedPosition, posMs).coerceIn(0L, durMs.coerceAtLeast(0L))
                 if (tick % 10 == 0) Prefs.savePos(curEp, posMs)
                 if (epId != stableEp) { stableEp = epId; stableTicks = 0 }
                 // 连续稳定播放 10 秒才清零重试计数，避免每次 READY 都清零造成错误无限重试
@@ -861,9 +870,26 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             runCatching { playFocus.requestFocus() }
         }
     }
-    // 弹窗（倍速/清晰度/选集）关闭后，原焦点节点已不在组合中；把焦点还给「暂停/播放」，避免遥控定位消失
+    // 弹窗（倍速/清晰度/选集）打开后把遥控焦点直接定位到当前集/当前清晰度/当前倍速；关闭后还给「暂停/播放」
     LaunchedEffect(popup) {
-        if (popup == Popup.NONE && osdVisible) {
+        popupCurrentFocused = false
+        if (popup != Popup.NONE && !immersive) {
+            // 选集弹窗：先滚动到当前集所在行（12 列，每行 32dp 按钮 + 6dp 间距），再聚焦当前集
+            if (popup == Popup.EP) {
+                delay(60)
+                val idx = episodes.indexOfFirst { it.id == epId }
+                if (idx >= 0) {
+                    val row = idx / 12
+                    val y = with(density) { (row * 38).dp.roundToPx() }
+                    runCatching { epScroll.scrollTo(y.coerceIn(0, epScroll.maxValue)) }
+                }
+            }
+            repeat(12) {
+                runCatching { popupCurrentFocus.requestFocus() }
+                delay(80)
+                if (popupCurrentFocused) return@LaunchedEffect
+            }
+        } else if (popup == Popup.NONE && osdVisible) {
             delay(80)
             runCatching { playFocus.requestFocus() }
         }
@@ -1050,10 +1076,16 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         Text(fmt(posMs), fontSize = 12.sp, color = Color(0xCCFFFFFF), fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(12.dp))
                         val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+                        val bufFrac = if (durMs > 0) (bufferedMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
                         Box(Modifier.weight(1f).height(16.dp)) {
                             Box(
                                 Modifier.fillMaxWidth().height(5.dp).align(Alignment.CenterStart)
                                     .clip(RoundedCornerShape(3.dp)).background(Color(0x38FFFFFF))
+                            )
+                            // 淡淡的缓冲进度（位于底轨与播放进度之间，播放进度覆盖其上）
+                            Box(
+                                Modifier.fillMaxWidth(bufFrac).height(5.dp).align(Alignment.CenterStart)
+                                    .clip(RoundedCornerShape(3.dp)).background(Color(0x5CFFFFFF))
                             )
                             Box(
                                 Modifier.fillMaxWidth(frac).height(5.dp).align(Alignment.CenterStart)
@@ -1163,13 +1195,14 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             Spacer(Modifier.height(3.dp))
                             Text("这一季还没有更新剧集", fontSize = 11.sp, color = Color(0xFFAAAAAA))
                         }
-                        else -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                        else -> Column(Modifier.verticalScroll(epScroll)) {
                             episodes.chunked(12).forEach { row ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                                     row.forEach { e ->
                                         PvBtn(
                                             "${e.number}", selected = e.id == epId,
-                                            width = 46.dp, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 0.dp
+                                            width = 46.dp, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 0.dp,
+                                            modifier = if (e.id == epId) Modifier.focusRequester(popupCurrentFocus).onFocusChanged { popupCurrentFocused = it.isFocused } else Modifier
                                         ) {
                                             popup = Popup.NONE
                                             newEpisodeReset()
@@ -1189,7 +1222,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             val mb = if (s.size > 0) " · ${"%.1f".format(s.size / 1048576.0)} MB" else ""
                             PvBtn(
                                 "${s.definition}  ${s.width}×${s.height}$mb" + (if (s.codec.isNotBlank()) " · ${s.codec}" else ""),
-                                selected = i == qualityIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp
+                                selected = i == qualityIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp,
+                                modifier = if (i == qualityIdx) Modifier.focusRequester(popupCurrentFocus).onFocusChanged { popupCurrentFocused = it.isFocused } else Modifier
                             ) {
                                 popup = Popup.NONE
                                 if (i != qualityIdx) {
@@ -1209,7 +1243,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         SPEEDS.forEachIndexed { i, sp ->
                             PvBtn(
                                 speedLabel(sp),
-                                selected = i == speedIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp
+                                selected = i == speedIdx, height = 32.dp, fontSize = 12.sp, shape = RoundedCornerShape(8.dp), padH = 12.dp,
+                                modifier = if (i == speedIdx) Modifier.focusRequester(popupCurrentFocus).onFocusChanged { popupCurrentFocused = it.isFocused } else Modifier
                             ) {
                                 speedIdx = i
                                 player.setPlaybackSpeed(sp)

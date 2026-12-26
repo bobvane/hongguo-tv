@@ -1,6 +1,7 @@
 package com.bobvane.hongguotv
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -84,6 +85,25 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** 进程级自动更新检查闸门：冷启动只查一次，前台恢复按 10 分钟节流（避免组合/生命周期重建导致重复请求）。 */
+private object AutoUpdateGate {
+    private var coldStartDone = false
+    private var lastAutoCheckAt = 0L
+    @Synchronized
+    fun claim(forceCold: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        if (forceCold) {
+            if (coldStartDone) return false
+            coldStartDone = true
+            lastAutoCheckAt = now
+            return true
+        }
+        if (now - lastAutoCheckAt < 10L * 60 * 1000) return false
+        lastAutoCheckAt = now
+        return true
+    }
+}
+
 @Composable
 fun App() {
     val ctx = LocalContext.current
@@ -99,37 +119,24 @@ fun App() {
                 FocusBus.request("tab:home")
                 Repo.warmup()
             }
-            // 启动/回到前台自动检查更新（10 分钟内不重复请求；有新版立即弹窗）+ 设置页手动「检查更新」
+            // 冷启动显式检查一次更新（不依赖 ON_RESUME 是否已错过）；之后每次回到前台且距上次成功检查 ≥10 分钟再查。
+            // 用同一个生命周期观察者内的去重变量，避免冷启动 + ON_RESUME 同时触发两次请求。
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
+                fun autoCheck(forceCold: Boolean) {
+                    if (st.updateChecking) return
+                    if (!AutoUpdateGate.claim(forceCold)) return
+                    st.requestUpdateCheck(manual = false)
+                }
+                // 冷启动立即查一次（每个进程只一次；即使 10 分钟内刚查过，保证新版本发布后冷启动能看到弹窗）
+                autoCheck(forceCold = true)
                 val obs = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        if (System.currentTimeMillis() - Prefs.lastUpdateCheck >= 10L * 60 * 1000) {
-                            st.requestUpdateCheck(manual = false)
-                        }
-                    }
+                    if (event == Lifecycle.Event.ON_RESUME) autoCheck(forceCold = false)
                 }
                 lifecycleOwner.lifecycle.addObserver(obs)
+                // 观察者注册时如果已经 RESUMED，也走同一个进程级去重入口
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) autoCheck(forceCold = false)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-            }
-            LaunchedEffect(st.updateRequest) {
-                if (st.updateRequest == 0) return@LaunchedEffect
-                val manual = st.updateCheckManual
-                st.updateChecking = true
-                st.updateErr = null
-                val res = Updater.check()
-                Prefs.lastUpdateCheck = System.currentTimeMillis()
-                st.updateChecking = false
-                res.onSuccess { info ->
-                    if (info != null) {
-                        st.updateInfo = info
-                        st.updatePct = -1
-                        st.updateVisible = true
-                        FocusBus.request("update:now")
-                    } else if (manual) st.showToast("当前已是最新版本")
-                }.onFailure {
-                    if (manual) { st.updateErr = it.message ?: it.toString(); st.updateVisible = true }
-                }
             }
             when (val r = st.route) {
                 Route.Home -> HomeScreen(st)

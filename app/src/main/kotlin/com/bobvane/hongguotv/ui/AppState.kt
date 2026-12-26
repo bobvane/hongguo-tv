@@ -1,6 +1,13 @@
 package com.bobvane.hongguotv.ui
 
 import android.content.Context
+import android.util.Log
+import com.bobvane.hongguotv.BuildConfig
+import com.bobvane.hongguotv.data.Updater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +48,39 @@ class AppState(ctx: Context) {
     var updateErr by mutableStateOf<String?>(null)
     var updateCheckManual by mutableStateOf(false)   // 手动点「检查更新」才提示"已是最新版本"
         private set
-    fun requestUpdateCheck(manual: Boolean = true) { updateCheckManual = manual; updateRequest++; if (manual) updateChecking = true }
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var lastUpdateRequestAt = 0L
+    fun requestUpdateCheck(manual: Boolean = true) {
+        val now = System.currentTimeMillis()
+        // 自动检查去重：正在检查或 5 秒内重复触发（冷启动显式检查 + ON_RESUME）只发一次
+        if (!manual && (updateChecking || now - lastUpdateRequestAt < 5_000)) return
+        lastUpdateRequestAt = now
+        updateCheckManual = manual
+        updateRequest++
+        updateChecking = true
+        updateErr = null
+        val t0 = System.currentTimeMillis()
+        Log.d("ohg", "update check start manual=$manual current=${BuildConfig.VERSION_NAME}")
+        updateScope.launch {
+            val res = Updater.check()
+            updateChecking = false
+            val elapsed = System.currentTimeMillis() - t0
+            res.onSuccess { info ->
+                // 只有成功拿到有效响应才写冷却时间；失败不阻塞下次冷启动/前台重试
+                Prefs.lastUpdateCheck = System.currentTimeMillis()
+                Log.d("ohg", "update check ok elapsed=${elapsed}ms manual=$manual latest=${info?.version ?: "none"}")
+                if (info != null) {
+                    updateInfo = info
+                    updatePct = -1
+                    updateVisible = true
+                    FocusBus.request("update:now")
+                } else if (manual) showToast("当前已是最新版本")
+            }.onFailure {
+                Log.d("ohg", "update check failed elapsed=${elapsed}ms manual=$manual err=${it.javaClass.simpleName}:${it.message}")
+                if (manual) { updateErr = it.message ?: it.toString(); updateVisible = true }
+            }
+        }
+    }
     fun dismissUpdate() { updateVisible = false }
     private val stack = mutableStateListOf<Route>()
 
