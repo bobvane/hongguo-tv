@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import com.bobvane.hongguotv.ui.Route
 import com.bobvane.hongguotv.ui.StateBox
 import com.bobvane.hongguotv.ui.TopBar
 import dev.openhongguo.SeriesSummary
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(st: AppState) {
@@ -33,6 +35,8 @@ fun HomeScreen(st: AppState) {
     var err by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var hist by remember { mutableStateOf<List<Hist>>(emptyList()) }
+    val homeScroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(st.route) { hist = Prefs.history() }
 
@@ -46,7 +50,7 @@ fun HomeScreen(st: AppState) {
 
     Column(Modifier.fillMaxSize()) {
         TopBar(st)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(homeScroll)) {
             when {
                 err != null -> StateBox(err!!, error = true) { retry++ }
                 items == null -> StateBox("正在加载红果内容…")
@@ -59,7 +63,9 @@ fun HomeScreen(st: AppState) {
                         hero,
                         onPlay = { st.go(Route.Play(hero.id, hero.title, hero.coverUrl, "", 1)) },
                         onDetail = { st.go(Route.Detail(hero.id, hero.title)) },
-                        onReserve = { st.showToast("预约（首版预留）") }
+                        onReserve = { st.showToast("预约（首版预留）") },
+                        // 从下方海报按上回到 Hero 按钮时，把滚动位置拉回顶部，保证整张 Hero 卡片的标题/简介/按钮完整可见
+                        onButtonFocused = { scope.launch { homeScroll.scrollTo(0) } }
                     )
                     if (hist.isNotEmpty()) {
                         ContinueShelf(hist.take(6)) { h ->

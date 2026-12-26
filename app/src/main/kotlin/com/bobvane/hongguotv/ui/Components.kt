@@ -72,7 +72,11 @@ fun tvFocus(shape: Shape = RoundedCornerShape(12.dp), onClick: () -> Unit): TvFo
 
 /** 带 focusKey 的焦点控件：页面/标签切换后，FocusBus 按 key 把焦点送回这里（遥控定位原地不动）。 */
 @Composable
-fun tvFocusOn(shape: Shape, focusKey: String?, onClick: () -> Unit): TvFocus {
+fun tvFocusOn(shape: Shape, focusKey: String?, onClick: () -> Unit): TvFocus =
+    tvFocusOn(shape, focusKey, null, onClick)
+
+@Composable
+fun tvFocusOn(shape: Shape, focusKey: String?, onFocus: ((Boolean) -> Unit)?, onClick: () -> Unit): TvFocus {
     val c = LocalTvColors.current
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -91,7 +95,7 @@ fun tvFocusOn(shape: Shape, focusKey: String?, onClick: () -> Unit): TvFocus {
     }
     val m = Modifier
         .then(if (focusKey != null) Modifier.focusRequester(requester) else Modifier)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusChanged { focused = it.isFocused; onFocus?.invoke(it.isFocused) }
         .graphicsLayer {
             val s = if (focused) 1.06f else 1f
             scaleX = s; scaleY = s
@@ -479,7 +483,7 @@ fun PosterRow(title: String, sub: String?, items: List<SeriesSummary>, onOpen: (
 
 /** Apple TV 风格 Hero：全宽圆角大卡（始终深色画面 + 白字），主按钮白色胶囊。 */
 @Composable
-fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onReserve: () -> Unit) {
+fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onReserve: () -> Unit, onButtonFocused: () -> Unit = {}) {
     val shape = RoundedCornerShape(26.dp)
     Box(
         Modifier.padding(horizontal = 43.dp).fillMaxWidth().height(288.dp).clip(shape).background(Color(0xFF1B1A28))
@@ -518,17 +522,17 @@ fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onRe
             )
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeroButton("▶ 播放第 1 集", primary = true, onClick = onPlay)
-                HeroButton("详情", primary = false, onClick = onDetail)
-                HeroButton("＋ 预约", primary = false, onClick = onReserve)
+                HeroButton("▶ 播放第 1 集", primary = true, onClick = onPlay, onFocused = onButtonFocused)
+                HeroButton("详情", primary = false, onClick = onDetail, onFocused = onButtonFocused)
+                HeroButton("＋ 预约", primary = false, onClick = onReserve, onFocused = onButtonFocused)
             }
         }
     }
 }
 
 @Composable
-private fun HeroButton(text: String, primary: Boolean, onClick: () -> Unit) {
-    val f = tvFocusOn(RoundedCornerShape(50), null, onClick)
+private fun HeroButton(text: String, primary: Boolean, onClick: () -> Unit, onFocused: () -> Unit = {}) {
+    val f = tvFocusOn(RoundedCornerShape(50), null, onFocus = { if (it) onFocused() }, onClick = onClick)
     Box(
         Modifier.then(f.modifier).height(46.dp)
             .shadow(if (primary) 14.dp else 0.dp, RoundedCornerShape(50), clip = false)
