@@ -55,6 +55,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -148,6 +151,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var streams by remember { mutableStateOf<List<Stream>>(emptyList()) }
     var qualityIdx by remember { mutableIntStateOf(0) }
     var qualityDef by remember { mutableStateOf("") }
+    var followed by remember(seasonSeriesId) { mutableStateOf(Prefs.isFollow(seasonSeriesId)) }
+    var followFocused by remember { mutableStateOf(false) }
     var popup by remember { mutableStateOf(Popup.NONE) }
     val epScroll = rememberScrollState()
     val density = LocalDensity.current
@@ -1146,6 +1151,26 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             PvBtn(speedLabel(SPEEDS[speedIdx]), selected = popup == Popup.SPEED, height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
                                 popup = if (popup == Popup.SPEED) Popup.NONE else Popup.SPEED
                             }
+                            // 追更：图标按钮；只有聚焦（选中）时才展开显示中文提示「追更/已追更」
+                            PvBtn(
+                                "", selected = followed,
+                                width = if (followFocused) 96.dp else 42.dp,
+                                height = 40.dp, fontSize = 13.sp, padH = 0.dp,
+                                modifier = Modifier.onFocusChanged { followFocused = it.isFocused },
+                                focusContent = { fg, focused ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                        FollowGlyph(fg, followed)
+                                        if (focused) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (followed) "已追更" else "追更", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            ) {
+                                val now = Prefs.toggleFollow(Fav(seasonSeriesId, r.title, r.cover))
+                                followed = now
+                                st.showToast(if (now) "已追更（本机）" else "已取消追更")
+                            }
                             PvBtn("", width = 42.dp, height = 40.dp, padH = 0.dp, content = { fg -> FullscreenGlyph(fg) }) {
                                 popup = Popup.NONE
                                 osdVisible = false
@@ -1314,6 +1339,30 @@ private fun FullscreenGlyph(color: Color) {
     }
 }
 
+@Composable
+private fun FollowGlyph(color: Color, followed: Boolean) {
+    Canvas(Modifier.size(18.dp)) {
+        val w = size.width; val h = size.height
+        val bell = Path().apply {
+            moveTo(w * 0.50f, h * 0.10f)
+            cubicTo(w * 0.28f, h * 0.10f, w * 0.22f, h * 0.32f, w * 0.22f, h * 0.52f)
+            lineTo(w * 0.22f, h * 0.68f)
+            lineTo(w * 0.10f, h * 0.80f)
+            lineTo(w * 0.90f, h * 0.80f)
+            lineTo(w * 0.78f, h * 0.68f)
+            lineTo(w * 0.78f, h * 0.52f)
+            cubicTo(w * 0.78f, h * 0.32f, w * 0.72f, h * 0.10f, w * 0.50f, h * 0.10f)
+            close()
+        }
+        if (followed) {
+            drawPath(bell, color)
+        } else {
+            drawPath(bell, color, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
+        }
+        drawCircle(color, radius = w * 0.075f, center = Offset(w * 0.5f, h * 0.90f))
+    }
+}
+
 /** 播放页液态玻璃材质（深色）。 */
 @Composable
 private fun Modifier.atvGlassLocal(shape: Shape, elevation: Dp = 14.dp): Modifier =
@@ -1356,6 +1405,7 @@ private fun PvBtn(
     padH: Dp = 14.dp,
     forceFocused: Boolean? = null,
     content: (@Composable (Color) -> Unit)? = null,
+    focusContent: (@Composable (Color, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -1391,7 +1441,8 @@ private fun PvBtn(
             .padding(horizontal = padH),
         contentAlignment = Alignment.Center
     ) {
-        if (content != null) content(fg)
+        if (focusContent != null) focusContent(fg, focused)
+        else if (content != null) content(fg)
         else Text(text, fontSize = fontSize, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
 }

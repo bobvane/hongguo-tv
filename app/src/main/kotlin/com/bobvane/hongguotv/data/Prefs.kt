@@ -131,4 +131,30 @@ object Prefs {
         sp.edit().putString("favorites", arr.toString()).apply()
         return !exists
     }
+
+    /** 本机追更列表（播放页追更按钮；不依赖账号/云端）。 */
+    fun follows(): List<Fav> {
+        val raw = sp.getString("follows", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                Fav(o.optString("seriesId"), o.optString("title"), o.optString("cover"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun isFollow(seriesId: String): Boolean = follows().any { it.seriesId == seriesId }
+
+    fun toggleFollow(f: Fav): Boolean {
+        val list = follows().toMutableList()
+        val exists = list.any { it.seriesId == f.seriesId }
+        if (exists) list.removeAll { it.seriesId == f.seriesId } else list.add(0, f)
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().apply { put("seriesId", it.seriesId); put("title", it.title); put("cover", it.cover) })
+        }
+        sp.edit().putString("follows", arr.toString()).apply()
+        return !exists
+    }
 }

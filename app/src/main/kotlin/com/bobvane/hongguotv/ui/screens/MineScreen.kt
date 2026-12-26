@@ -53,6 +53,7 @@ fun MineScreen(st: AppState) {
     val c = LocalTvColors.current
     var tab by remember { mutableStateOf(0) } // 0 本地收藏 1 本机历史 2 云收藏 3 追更预约
     var favs by remember { mutableStateOf<List<Fav>>(emptyList()) }
+    var follows by remember { mutableStateOf<List<Fav>>(emptyList()) }
     var hist by remember { mutableStateOf<List<Hist>>(emptyList()) }
     var logged by remember { mutableStateOf(Prefs.loggedIn) }
     var cloudFavs by remember { mutableStateOf<List<SeriesSummary>?>(null) }
@@ -61,17 +62,18 @@ fun MineScreen(st: AppState) {
 
     LaunchedEffect(st.route) {
         favs = Prefs.favorites()
+        follows = Prefs.follows()
         hist = Prefs.history()
         logged = Prefs.loggedIn
-        if (!logged && tab >= 2) tab = 0
+        if (!logged && tab >= 3) tab = 0
     }
     LaunchedEffect(tab, logged, Repo.dataVersion) {
-        if (tab == 2 && logged) {
+        if (tab == 3 && logged) {
             runCatching { Repo.favoriteSeries() }
                 .onSuccess { cloudFavs = it; cloudErr = null }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (cloudFavs == null) cloudErr = it.message ?: it.toString() }
         }
-        if (tab == 3 && logged) {
+        if (tab == 4 && logged) {
             runCatching { Repo.subscribeList() }
                 .onSuccess { cloudSubs = it; cloudErr = null }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (cloudSubs == null) cloudErr = it.message ?: it.toString() }
@@ -89,12 +91,14 @@ fun MineScreen(st: AppState) {
             Spacer(Modifier.width(16.dp))
             TvChip("收藏 · ${favs.size}", selected = tab == 0, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 0 }
             Spacer(Modifier.width(8.dp))
-            TvChip("历史 · ${hist.size}", selected = tab == 1, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 1 }
+            TvChip("追更 · ${follows.size}", selected = tab == 1, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 1 }
+            Spacer(Modifier.width(8.dp))
+            TvChip("历史 · ${hist.size}", selected = tab == 2, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 2 }
             if (logged) {
                 Spacer(Modifier.width(8.dp))
-                TvChip("云收藏" + (cloudFavs?.let { " · ${it.size}" } ?: ""), selected = tab == 2, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 2 }
+                TvChip("云收藏" + (cloudFavs?.let { " · ${it.size}" } ?: ""), selected = tab == 3, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 3 }
                 Spacer(Modifier.width(8.dp))
-                TvChip("追更预约" + (cloudSubs?.let { " · ${it.size}" } ?: ""), selected = tab == 3, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 3 }
+                TvChip("追更预约" + (cloudSubs?.let { " · ${it.size}" } ?: ""), selected = tab == 4, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 4 }
             }
             Spacer(Modifier.weight(1f))
         }
@@ -137,8 +141,9 @@ fun MineScreen(st: AppState) {
 
         when (tab) {
             0 -> LocalFavs(favs, st)
-            1 -> LocalHist(hist, st) { hist = emptyList() }
-            2 -> CloudFavs(logged, cloudFavs, cloudErr, st) { cloudFavs = null; cloudErr = null }
+            1 -> LocalFollows(follows, st)
+            2 -> LocalHist(hist, st) { hist = emptyList() }
+            3 -> CloudFavs(logged, cloudFavs, cloudErr, st) { cloudFavs = null; cloudErr = null }
             else -> CloudSubs(logged, cloudSubs, cloudErr, st) { cloudSubs = null; cloudErr = null }
         }
         Spacer(Modifier.height(24.dp))
@@ -160,6 +165,26 @@ private fun LocalFavs(favs: List<Fav>, st: AppState) {
         Column(Modifier.padding(horizontal = 43.dp).padding(top = 6.dp)) {
             CardGrid(favs) { f ->
                 MediaCard(coverUrl = f.cover, title = f.title, onClick = { st.go(Route.Detail(f.seriesId, f.title)) }, focusKey = "mfav:${f.seriesId}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalFollows(follows: List<Fav>, st: AppState) {
+    val c = LocalTvColors.current
+    if (follows.isEmpty()) {
+        Box(Modifier.padding(horizontal = 43.dp).padding(top = 24.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("还没有本机追更", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text2)
+                Spacer(Modifier.height(6.dp))
+                Text("在播放页点追更图标，会出现在这里。", fontSize = 13.sp, color = c.text3)
+            }
+        }
+    } else {
+        Column(Modifier.padding(horizontal = 43.dp).padding(top = 6.dp)) {
+            CardGrid(follows) { f ->
+                MediaCard(coverUrl = f.cover, title = f.title, onClick = { st.go(Route.Detail(f.seriesId, f.title)) }, focusKey = "mfol:${f.seriesId}")
             }
         }
     }
