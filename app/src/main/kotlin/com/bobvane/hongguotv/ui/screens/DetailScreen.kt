@@ -47,6 +47,7 @@ import com.bobvane.hongguotv.ui.tvClickable
 import kotlinx.coroutines.CancellationException
 import dev.openhongguo.Episode
 import dev.openhongguo.Season
+import dev.openhongguo.Album
 import dev.openhongguo.Series
 import dev.openhongguo.SeriesSummary
 
@@ -58,8 +59,10 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
     var err by remember(r.seriesId) { mutableStateOf<String?>(null) }
     var retry by remember(r.seriesId) { mutableIntStateOf(0) }
     var fav by remember(r.seriesId) { mutableStateOf(Prefs.isFav(r.seriesId)) }
-    var lastEp by remember(r.seriesId) { mutableStateOf(Prefs.history().firstOrNull { it.seriesId == r.seriesId }) }
     var seasons by remember(r.seriesId) { mutableStateOf<List<Season>>(emptyList()) }
+    var album by remember(r.seriesId) { mutableStateOf<Album?>(null) }
+    var continueTarget by remember(r.seriesId, st.route) { mutableStateOf<ContinueTarget?>(null) }
+    var seasonUserPicked by remember(r.seriesId) { mutableStateOf(false) }
     var epsLoading by remember(r.seriesId) { mutableStateOf(false) }
     var seasonIdx by remember(r.seriesId) { mutableIntStateOf(0) }
     var epsSeriesId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
@@ -72,12 +75,19 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
             .onFailure { if (it is CancellationException) throw it; if (series == null) err = it.message ?: it.toString() }
         // 多季合集：拿季列表（单季剧 seasons 只有一项）
         runCatching { Repo.seriesRecommend(r.seriesId) }.onSuccess { related = it.items }
-        runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
-            if (album.seasons.isNotEmpty()) {
-                seasons = album.seasons
-                val i = album.seasons.indexOfFirst { it.seriesId == r.seriesId }
-                if (i >= 0) { seasonIdx = i; epsSeriesId = album.seasons[i].seriesId }
-            }
+        runCatching { Repo.seasons(r.seriesId) }.onSuccess { album = it; seasons = it.seasons }
+    }
+    // 从整部剧的合集范围找最后一次观看的季/集/断点，而不是只看当前季 seriesId
+    LaunchedEffect(series, album, st.route) {
+        val s = series ?: return@LaunchedEffect
+        val ct = resolveContinueTarget(album, r.seriesId, s.title)
+        continueTarget = ct
+        if (!seasonUserPicked && ct != null) {
+            seasonIdx = ct.seasonIdx
+            epsSeriesId = ct.seriesId
+        } else if (!seasonUserPicked && album != null && epsSeriesId == r.seriesId) {
+            val i = album!!.seasons.indexOfFirst { it.seriesId == r.seriesId }
+            if (i >= 0) { seasonIdx = i; epsSeriesId = album!!.seasons[i].seriesId }
         }
     }
 
@@ -140,12 +150,20 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                             maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                         Spacer(Modifier.height(14.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val ep = episodes?.firstOrNull { it.id == lastEp?.epId } ?: episodes?.firstOrNull()
+                            val ct = continueTarget?.takeIf { !seasonUserPicked || it.seriesId == epsSeriesId }
+                            val seasonNo = seasons.getOrNull(ct?.seasonIdx ?: seasonIdx)?.index ?: ((ct?.seasonIdx ?: seasonIdx) + 1)
+                            val playLabel = if (ct != null) {
+                                "▶ 继续播放 " + (if (seasons.size > 1) "第 $seasonNo 季 " else "") + "第 ${ct.epNumber} 集"
+                            } else "▶ 播放第 1 集"
                             TvButton(
-                                if (lastEp != null) "▶ 继续播放 第 ${lastEp!!.epNumber} 集" else "▶ 播放第 1 集",
+                                playLabel,
                                 onClick = {
-                                    val target = ep ?: return@TvButton
-                                    startPlay(st, epsSeriesId, s, target)
+                                    if (ct != null) {
+                                        startPlay(st, ct.seriesId, s, Episode(id = ct.epId, number = ct.epNumber), ct.posMs)
+                                    } else {
+                                        val target = episodes?.firstOrNull() ?: return@TvButton
+                                        startPlay(st, epsSeriesId, s, target)
+                                    }
                                 },
                                 primary = true, height = 48.dp, fontSize = 17.sp
                             )
@@ -181,9 +199,9 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                                         selected = idx == seasonIdx, height = 34.dp, fontSize = 13.sp, horizontalPadding = 13.dp
                                     ) {
                                         if (idx != seasonIdx) {
+                                            seasonUserPicked = true
                                             seasonIdx = idx
                                             epsSeriesId = sn.seriesId
-                                            lastEp = Prefs.history().firstOrNull { it.seriesId == sn.seriesId }
                                         }
                                     }
                                 }
@@ -212,7 +230,7 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { e ->
                                     TvChip(
-                                        "${e.number}", selected = lastEp?.epId == e.id,
+                                        "${e.number}", selected = continueTarget?.takeIf { it.seriesId == epsSeriesId }?.epId == e.id,
                                         width = 64.dp, height = 40.dp, fontSize = 15.sp,
                                         shape = RoundedCornerShape(10.dp), horizontalPadding = 0.dp
                                     ) { startPlay(st, epsSeriesId, s, e) }
@@ -270,7 +288,38 @@ internal fun seasonLabel(sn: Season): String {
     }
 }
 
-private fun startPlay(st: AppState, seriesId: String, s: Series, e: Episode) {
+private fun startPlay(st: AppState, seriesId: String, s: Series, e: Episode, resumeMs: Long = 0L) {
     Prefs.addHistory(Hist(seriesId, s.title, s.coverUrl, e.number, e.id, System.currentTimeMillis()))
-    st.go(Route.Play(seriesId, s.title, s.coverUrl, e.id, e.number))
+    st.go(Route.Play(seriesId, s.title, s.coverUrl, e.id, e.number, resumeMs))
+}
+
+private data class ContinueTarget(
+    val seasonIdx: Int, val seriesId: String, val epId: String, val epNumber: Int, val posMs: Long
+)
+
+/** 按 whole-album 范围解析「继续播放」：优先单剧断点，其次本机追更进度，最后观看历史。 */
+private fun resolveContinueTarget(album: Album?, entrySeriesId: String, title: String): ContinueTarget? {
+    val sns = album?.seasons.orEmpty()
+    val snIds = (sns.map { it.seriesId } + entrySeriesId).toSet()
+    val rootId = album?.id?.ifBlank { entrySeriesId } ?: entrySeriesId
+    val idxOf: (String) -> Int = { sid ->
+        val i = sns.indexOfFirst { it.seriesId == sid }
+        if (i >= 0) i else maxOf(sns.indexOfFirst { it.index == 1 }, 0)
+    }
+    Prefs.resumeFor(rootId, entrySeriesId, title)?.takeIf { it.epId.isNotBlank() }?.let { r ->
+        return ContinueTarget(idxOf(r.seasonSeriesId), r.seasonSeriesId.ifBlank { entrySeriesId }, r.epId, r.epNumber, r.posMs)
+    }
+    Prefs.follows().firstOrNull { f ->
+        f.rootId == rootId || f.title == title || f.seasonSeriesId in snIds || f.checkSeriesId in snIds
+    }?.takeIf { it.epId.isNotBlank() }?.let { f ->
+        return ContinueTarget(
+            if (f.seasonIndex > 0) maxOf(f.seasonIndex - 1, 0) else idxOf(f.seasonSeriesId),
+            f.seasonSeriesId.ifBlank { f.checkSeriesId }, f.epId, f.epNumber, 0L
+        )
+    }
+    Prefs.history().firstOrNull { it.seriesId in snIds || (title.isNotBlank() && it.title == title) }
+        ?.takeIf { it.epId.isNotBlank() }?.let { h ->
+            return ContinueTarget(idxOf(h.seriesId), h.seriesId, h.epId, h.epNumber, 0L)
+        }
+    return null
 }

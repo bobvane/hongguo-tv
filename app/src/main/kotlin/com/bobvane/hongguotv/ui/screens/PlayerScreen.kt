@@ -87,6 +87,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.bobvane.hongguotv.data.CencDecryptor
 import com.bobvane.hongguotv.data.Follow
+import com.bobvane.hongguotv.data.Resume
 import com.bobvane.hongguotv.data.Fav
 import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.PlayCache
@@ -215,15 +216,28 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     val popupCurrentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var popupCurrentFocused by remember { mutableStateOf(false) }
 
+    /** 单剧唯一续播断点：每部剧只留最后一个有效位置；接近片尾视为已看完并清除。 */
+    fun saveCurrentResume(pos: Long, dur: Long = player.duration) {
+        if (curEp.isBlank() || pos <= 1500) return
+        val completed = dur > 0 && (dur - pos <= 15_000 || pos >= dur * 0.95)
+        if (completed) {
+            Prefs.clearResume(albumId, r.title)
+            Log.d("ohg", "resume cleared (completed) ep=$curEp pos=$pos dur=$dur")
+            return
+        }
+        val sIdx = seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)
+        Prefs.saveResume(Resume(albumId, seasonSeriesId, sIdx, curEp, epNumber, pos, dur, r.title, System.currentTimeMillis()))
+    }
+
     /** 追更进度：把当前季/集/断点写回本机追更记录（未追更则空操作）。 */
-    fun syncFollowProgress(target: Episode, pos: Long = Prefs.pos(target.id)) {
+    fun syncFollowProgress(target: Episode, pos: Long = 0L) {
         if (target.id.isBlank()) return
         val sIdx = seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)
         Prefs.updateFollowProgress(albumId, albumId, seasonSeriesId, r.title, sIdx, seasonSeriesId, target.number, target.id, pos)
     }
 
     // 直接播本地已解密缓存（预取好的下一集/已缓存集）：不走网络解析，断网也能连播
-    fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null) {
+    fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null, resumeMs: Long = 0L) {
         // 同一集重载/重试时保留用户暂停状态；换集则恢复播放
         val keepPaused = manualPaused && target.id == curEp
         epId = target.id; epNumber = target.number; curEp = target.id
@@ -243,8 +257,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         status = ""
         bufferedMs = 0L
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-        val resume0 = Prefs.pos(target.id)
-        if (resume0 in 1_000..3_600_000) player.seekTo(resume0)
+        if (resumeMs in 1_000..3_600_000) player.seekTo(resumeMs)
         player.setPlaybackSpeed(SPEEDS[speedIdx])
         player.prepare()
         started = true
@@ -337,7 +350,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
     }
 
-    suspend fun load(target: Episode, preferIdx: Int? = null) {
+    suspend fun load(target: Episode, preferIdx: Int? = null, resumeMs: Long = 0L) {
         val token = ++loadToken
         val keepPaused = manualPaused && target.id == curEp
         err = null; ready = false; playing = false; posMs = 0; durMs = 0; bufferedMs = 0L; started = false; decoderRecovering = false
@@ -347,7 +360,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 pf.file.length() > 10_000 && pf.cookie == Prefs.sessionCookie
         val pf = prefetched
         if (canUsePrefetch(pf)) {
-            playLocal(target, pf!!.file, pf.streams, pf.qi)
+            playLocal(target, pf!!.file, pf.streams, pf.qi, resumeMs)
             return
         }
         val pj = prefetchJob
@@ -357,7 +370,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             runCatching { pj.join() }
             val pf2 = prefetched
             if (canUsePrefetch(pf2)) {
-                playLocal(target, pf2!!.file, pf2.streams, pf2.qi)
+                playLocal(target, pf2!!.file, pf2.streams, pf2.qi, resumeMs)
                 return
             }
         } else {
@@ -370,7 +383,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     ?.maxByOrNull { it.length() }
             }
             if (cached != null) {
-                playLocal(target, cached)
+                playLocal(target, cached, resumeMs = resumeMs)
                 return
             }
         }
@@ -423,8 +436,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 if (token != loadToken) return
                 status = "缓冲中…"
                 player.setMediaItem(MediaItem.fromUri(uri))
-                val resume = Prefs.pos(target.id)
-                if (resume in 1_000..3_600_000) player.seekTo(resume)
+                if (resumeMs in 1_000..3_600_000) player.seekTo(resumeMs)
                 player.setPlaybackSpeed(SPEEDS[speedIdx])
                 player.playWhenReady = false
                 player.prepare()
@@ -481,7 +493,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     /** 用户按暂停：记录精确位置并保存，避免解码器恢复/重试后位置回退。 */
     fun pausePlayback() {
         pausedPosMs = player.currentPosition.coerceAtLeast(0)
-        Prefs.savePos(curEp, pausedPosMs)
+        saveCurrentResume(pausedPosMs)
         manualPaused = true
         player.pause()
         Log.d("ohg", "user pause pos=$pausedPosMs")
@@ -507,7 +519,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             if (recoverLocal(target, pos, keepPaused = false, reason = "user-play")) {
                 Log.d("ohg", "user play -> local recover pos=$pos")
             } else {
-                scope.launch { load(target, qualityIdx.takeIf { streams.isNotEmpty() }) }
+                scope.launch { load(target, qualityIdx.takeIf { streams.isNotEmpty() }, pausedPosMs) }
             }
             return
         }
@@ -541,7 +553,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 decoderRetries++
                 val pos = if (pausedPosMs > 0) pausedPosMs else player.currentPosition.coerceAtLeast(0)
                 pausedPosMs = pos
-                Prefs.savePos(curEp, pos)
+                saveCurrentResume(pos)
                 if (decoderRetries <= 1) {
                     decoderRecovering = true
                     err = null
@@ -555,7 +567,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             if (keep) {
                                 decoderBroken = true; ready = false; started = true; err = null; status = ""
                             } else {
-                                load(target, qualityIdx.takeIf { streams.isNotEmpty() })
+                                load(target, qualityIdx.takeIf { streams.isNotEmpty() }, pos)
                             }
                         }
                     }
@@ -583,7 +595,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         } else {
                             if (!recoverLocal(target, pos, keepPaused = false, reason = "playing-decoder-error")) {
                                 decoderRecovering = false
-                                load(target, qualityIdx.takeIf { streams.isNotEmpty() })
+                                load(target, qualityIdx.takeIf { streams.isNotEmpty() }, pos)
                             }
                         }
                     }
@@ -599,7 +611,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             // 源文件/本地缓存损坏（如 Mp4Extractor Invalid NAL length）：删掉该集缓存，重新解析地址+下载+解密一次
             val target = episodes.firstOrNull { it.id == epId } ?: Episode(id = epId, number = epNumber)
             val pos = if (manualPaused) pausedPosMs else player.currentPosition.coerceAtLeast(0).let { p -> if (p > 0) p else pausedPosMs }
-            if (pos > 0) { pausedPosMs = pos; Prefs.savePos(curEp, pos) }
+            if (pos > 0) { pausedPosMs = pos; saveCurrentResume(pos) }
             if (corruptRepairEp != target.id) {
                 corruptRepairEp = target.id
                 decoderRecovering = false
@@ -617,7 +629,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         }
                     }
                     if (epId != target.id) return@launch
-                    load(target)
+                    load(target, resumeMs = pos)
                 }
             } else {
                 decoderRecovering = false
@@ -776,7 +788,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             ?: eps.firstOrNull { it.number == epNumber }
             ?: eps.firstOrNull()
             ?: Episode(id = epId, number = epNumber)
-        load(target)
+        load(target, resumeMs = if (target.id == r.epId) r.resumeMs else 0L)
     }
 
     DisposableEffect(player) {
@@ -795,6 +807,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                     Player.STATE_ENDED -> {
                         ready = false
                         decoderRecovering = false
+                        Prefs.clearResume(albumId, r.title)
                         maybeAutoNext()
                     }
                     Player.STATE_BUFFERING -> if (ready) status = "缓冲中…"
@@ -819,7 +832,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
         player.addListener(l)
         onDispose {
-            runCatching { Prefs.savePos(curEp, player.currentPosition) }
+            runCatching { saveCurrentResume(player.currentPosition) }
             player.removeListener(l)
             player.release()
         }
@@ -844,7 +857,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 if (player.duration > 0) durMs = player.duration
                 bufferedMs = maxOf(player.bufferedPosition, posMs).coerceIn(0L, durMs.coerceAtLeast(0L))
                 if (tick % 10 == 0) {
-                    Prefs.savePos(curEp, posMs)
+                    saveCurrentResume(posMs)
                     if (followed) syncFollowProgress(episodes.firstOrNull { it.id == curEp } ?: Episode(id = curEp, number = epNumber), posMs)
                 }
                 if (epId != stableEp) { stableEp = epId; stableTicks = 0 }
@@ -1191,7 +1204,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                     title = r.title, cover = r.cover,
                                     seasonIndex = seasons.getOrNull(seasonIdx)?.index ?: 1,
                                     seasonSeriesId = seasonSeriesId, epNumber = epNumber, epId = epId,
-                                    posMs = Prefs.pos(epId),
+                                    posMs = Prefs.resumeFor(albumId, seasonSeriesId, r.title)?.takeIf { it.epId == epId }?.posMs ?: 0L,
                                     knownSeasonCount = maxOf(seasons.size, 1),
                                     knownSeasonIndex = latest?.index ?: (seasons.getOrNull(seasonIdx)?.index ?: 1),
                                     knownEpisodeCount = latest?.episodeCount?.takeIf { it > 0 } ?: episodes.size,

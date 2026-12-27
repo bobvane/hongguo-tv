@@ -25,7 +25,9 @@ sealed class Route {
     data class Detail(val seriesId: String, val title: String) : Route()
     data class Play(
         val seriesId: String, val title: String, val cover: String,
-        val epId: String = "", val epNumber: Int = 1
+        val epId: String = "", val epNumber: Int = 1,
+        /** >0 表示这是「继续播放」，播放器仅在这一集起播时 seek 到该位置；自动连播/手动选集永远为 0。 */
+        val resumeMs: Long = 0L
     ) : Route()
 }
 

@@ -69,7 +69,8 @@ fun HomeScreen(st: AppState) {
                     )
                     if (hist.isNotEmpty()) {
                         ContinueShelf(hist.take(6)) { h ->
-                            st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber))
+                            val resume = Prefs.resumeFor(h.seriesId, h.seriesId, h.title)?.takeIf { it.epId == h.epId }?.posMs ?: 0L
+                            st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber, resume))
                         }
                     }
                     PosterShelf("热播精选", "来自红果推荐", list.drop(1).take(10), "home:") {

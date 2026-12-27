@@ -347,9 +347,19 @@ private fun LocalFollows(follows: List<Follow>, st: AppState, onChanged: () -> U
             }
             CardGrid(follows) { f ->
                 val id = f.rootId
+                val resume = Prefs.resumeFor(f.rootId, f.seasonSeriesId.ifBlank { f.checkSeriesId }, f.title)
+                val fallbackHist = Prefs.history().firstOrNull { h ->
+                    h.title == f.title || h.seriesId == f.seasonSeriesId || h.seriesId == f.checkSeriesId || h.seriesId == f.rootId
+                }
+                val playSeriesId = if (f.epId.isNotBlank()) f.seasonSeriesId.ifBlank { f.checkSeriesId }
+                    else (resume?.seasonSeriesId ?: fallbackHist?.seriesId ?: f.checkSeriesId)
+                val playEpId = f.epId.ifBlank { resume?.epId ?: fallbackHist?.epId.orEmpty() }
+                val playEpNum = if (f.epNumber > 0) f.epNumber else (resume?.epNumber ?: fallbackHist?.epNumber ?: 1)
+                val playPos = resume?.takeIf { it.epId == playEpId }?.posMs ?: 0L
+                val sIdx = if (f.seasonIndex > 0) f.seasonIndex else (resume?.seasonIndex ?: 0)
                 val progress = when {
-                    f.seasonIndex > 0 && f.epNumber > 0 -> "第 ${f.seasonIndex} 季第 ${f.epNumber} 集"
-                    f.epNumber > 0 -> "第 ${f.epNumber} 集"
+                    sIdx > 0 && playEpNum > 0 -> "第 $sIdx 季第 $playEpNum 集"
+                    playEpNum > 0 -> "第 $playEpNum 集"
                     else -> null
                 }
                 if (manage) {
@@ -369,8 +379,8 @@ private fun LocalFollows(follows: List<Follow>, st: AppState, onChanged: () -> U
                         redDot = f.hasUpdate,
                         onClick = {
                             if (f.hasUpdate) { Prefs.clearFollowUpdate(id); onChanged() }
-                            if (f.epId.isNotBlank()) st.go(Route.Play(f.seasonSeriesId.ifBlank { f.checkSeriesId }, f.title, f.cover, f.epId, f.epNumber))
-                            else st.go(Route.Detail(f.seasonSeriesId.ifBlank { f.checkSeriesId }, f.title))
+                            if (playEpId.isNotBlank()) st.go(Route.Play(playSeriesId, f.title, f.cover, playEpId, playEpNum, playPos))
+                            else st.go(Route.Detail(playSeriesId.ifBlank { f.checkSeriesId }, f.title))
                         },
                         focusKey = "mfol:$id"
                     )
@@ -425,7 +435,10 @@ private fun LocalHist(hist: List<Hist>, st: AppState, onChanged: () -> Unit) {
                 } else {
                     MediaCard(
                         coverUrl = h.cover, title = h.title, corner = "第 ${h.epNumber} 集",
-                        onClick = { st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber)) },
+                        onClick = {
+                            val resume = Prefs.resumeFor(h.seriesId, h.seriesId, h.title)?.takeIf { it.epId == h.epId }?.posMs ?: 0L
+                            st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber, resume))
+                        },
                         focusKey = "mhist:$id:${h.epId}"
                     )
                 }

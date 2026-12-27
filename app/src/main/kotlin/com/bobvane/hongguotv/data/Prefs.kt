@@ -70,6 +70,39 @@ data class Follow(
     }
 }
 
+/** 单剧续播断点：每部剧只保留一个最近有效位置；看完即清除，自动连播不读取。 */
+data class Resume(
+    val rootId: String,
+    val seasonSeriesId: String,
+    val seasonIndex: Int,
+    val epId: String,
+    val epNumber: Int,
+    val posMs: Long,
+    val durationMs: Long = 0L,
+    val title: String = "",
+    val ts: Long = 0L
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("rootId", rootId); put("seasonSeriesId", seasonSeriesId)
+        put("seasonIndex", seasonIndex); put("epId", epId); put("epNumber", epNumber)
+        put("posMs", posMs); put("durationMs", durationMs); put("title", title); put("ts", ts)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = Resume(
+            rootId = o.optString("rootId"),
+            seasonSeriesId = o.optString("seasonSeriesId"),
+            seasonIndex = o.optInt("seasonIndex"),
+            epId = o.optString("epId"),
+            epNumber = o.optInt("epNumber"),
+            posMs = o.optLong("posMs"),
+            durationMs = o.optLong("durationMs"),
+            title = o.optString("title"),
+            ts = o.optLong("ts")
+        )
+    }
+}
+
 /** 本机存储：主题、历史、收藏、追更（不联网、无账号）。 */
 object Prefs {
     private lateinit var sp: SharedPreferences
@@ -166,9 +199,49 @@ object Prefs {
         get() = sp.getInt("osd_hide_sec", 5)
         set(v) { sp.edit().putInt("osd_hide_sec", v).apply() }
 
-    fun pos(epId: String): Long = sp.getLong("pos_$epId", 0L)
-    fun savePos(epId: String, ms: Long) {
-        if (epId.isNotEmpty() && ms > 1500) sp.edit().putLong("pos_$epId", ms).apply()
+    /** 单剧唯一有效断点（按 rootId / 季 seriesId / 标题匹配）；每部剧只留最后看的一条。 */
+    fun resumes(): List<Resume> {
+        val raw = sp.getString("resumes", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching { Resume.fromJson(arr.optJSONObject(i) ?: return@mapNotNull null) }.getOrNull()
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun resumeFor(rootId: String, seriesId: String = "", title: String = ""): Resume? =
+        resumes().firstOrNull { r ->
+            val nearEnd = r.durationMs > 0 && (r.durationMs - r.posMs <= 15_000 || r.posMs >= r.durationMs * 0.95)
+            !nearEnd && (
+                (rootId.isNotBlank() && r.rootId == rootId) ||
+                    (seriesId.isNotBlank() && r.seasonSeriesId == seriesId) ||
+                    (title.isNotBlank() && r.title == title)
+                )
+        }
+
+    fun saveResume(r: Resume) {
+        if (r.epId.isBlank() || r.posMs <= 1500) return
+        val list = resumes().toMutableList()
+        list.removeAll { old ->
+            (r.rootId.isNotBlank() && old.rootId == r.rootId) ||
+                (r.seasonSeriesId.isNotBlank() && old.seasonSeriesId == r.seasonSeriesId) ||
+                (r.title.isNotBlank() && old.title == r.title)
+        }
+        list.add(0, r)
+        val arr = JSONArray()
+        list.take(80).forEach { arr.put(it.toJson()) }
+        sp.edit().putString("resumes", arr.toString()).apply()
+    }
+
+    fun clearResume(rootId: String = "", title: String = "") {
+        val list = resumes().filterNot { r ->
+            (rootId.isNotBlank() && r.rootId == rootId) ||
+                (title.isNotBlank() && r.title == title)
+        }
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        sp.edit().putString("resumes", arr.toString()).apply()
     }
 
     fun favorites(): List<Fav> {
