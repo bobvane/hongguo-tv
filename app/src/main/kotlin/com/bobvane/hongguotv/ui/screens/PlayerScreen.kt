@@ -86,6 +86,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.bobvane.hongguotv.data.CencDecryptor
+import com.bobvane.hongguotv.data.Follow
 import com.bobvane.hongguotv.data.Fav
 import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.PlayCache
@@ -151,7 +152,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var streams by remember { mutableStateOf<List<Stream>>(emptyList()) }
     var qualityIdx by remember { mutableIntStateOf(0) }
     var qualityDef by remember { mutableStateOf("") }
-    var followed by remember(seasonSeriesId) { mutableStateOf(Prefs.isFollow(seasonSeriesId)) }
+    var albumId by remember(r.seriesId) { mutableStateOf(r.seriesId) }
+    var followed by remember { mutableStateOf(Prefs.isFollow(r.seriesId, r.seriesId, r.title)) }
     var followFocused by remember { mutableStateOf(false) }
     var popup by remember { mutableStateOf(Popup.NONE) }
     val epScroll = rememberScrollState()
@@ -213,12 +215,20 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     val popupCurrentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var popupCurrentFocused by remember { mutableStateOf(false) }
 
+    /** 追更进度：把当前季/集/断点写回本机追更记录（未追更则空操作）。 */
+    fun syncFollowProgress(target: Episode, pos: Long = Prefs.pos(target.id)) {
+        if (target.id.isBlank()) return
+        val sIdx = seasons.getOrNull(seasonIdx)?.index ?: (seasonIdx + 1)
+        Prefs.updateFollowProgress(albumId, albumId, seasonSeriesId, r.title, sIdx, seasonSeriesId, target.number, target.id, pos)
+    }
+
     // 直接播本地已解密缓存（预取好的下一集/已缓存集）：不走网络解析，断网也能连播
     fun playLocal(target: Episode, file: File, list: List<Stream>? = null, qi: Int? = null) {
         // 同一集重载/重试时保留用户暂停状态；换集则恢复播放
         val keepPaused = manualPaused && target.id == curEp
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
+        syncFollowProgress(target)
         if (list != null) {
             streams = list; qualityIdx = qi ?: 0
             qualityDef = list.getOrNull(qi ?: 0)?.definition ?: ""
@@ -367,6 +377,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         autoNextDoneFor = ""
         epId = target.id; epNumber = target.number; curEp = target.id
         Prefs.addHistory(Hist(seasonSeriesId, r.title, r.cover, target.number, target.id, System.currentTimeMillis()))
+        syncFollowProgress(target)
         var attempt = 0
         // 网络失败不再退出/卡死：自动退避重试，每次重建客户端和连接，网络恢复后自动继续播放
         while (true) {
@@ -640,6 +651,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             runCatching { Repo.seasons(seasonSeriesId) }.onSuccess { album ->
                 if (album.seasons.isNotEmpty()) {
                     seasons = album.seasons
+                    if (album.id.isNotBlank()) albumId = album.id
+                    followed = Prefs.isFollow(albumId, seasonSeriesId, r.title)
                     val i = album.seasons.indexOfFirst { it.seriesId == seasonSeriesId }
                     if (i >= 0) seasonIdx = i
                 }
@@ -750,6 +763,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         runCatching { Repo.seasons(r.seriesId) }.onSuccess { album ->
             if (album.seasons.isNotEmpty()) {
                 seasons = album.seasons
+                if (album.id.isNotBlank()) albumId = album.id
+                followed = Prefs.isFollow(albumId, seasonSeriesId, r.title)
                 val i = album.seasons.indexOfFirst { it.seriesId == r.seriesId }
                 if (i >= 0) seasonIdx = i
             }
@@ -828,7 +843,10 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 posMs = player.currentPosition
                 if (player.duration > 0) durMs = player.duration
                 bufferedMs = maxOf(player.bufferedPosition, posMs).coerceIn(0L, durMs.coerceAtLeast(0L))
-                if (tick % 10 == 0) Prefs.savePos(curEp, posMs)
+                if (tick % 10 == 0) {
+                    Prefs.savePos(curEp, posMs)
+                    if (followed) syncFollowProgress(episodes.firstOrNull { it.id == curEp } ?: Episode(id = curEp, number = epNumber), posMs)
+                }
                 if (epId != stableEp) { stableEp = epId; stableTicks = 0 }
                 // 连续稳定播放 10 秒才清零重试计数，避免每次 READY 都清零造成错误无限重试
                 if (player.isPlaying && wantPlaying && !manualPaused) {
@@ -1167,7 +1185,17 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                     }
                                 }
                             ) {
-                                val now = Prefs.toggleFollow(Fav(seasonSeriesId, r.title, r.cover))
+                                val latest = seasons.maxByOrNull { it.index }
+                                val now = Prefs.toggleFollow(Follow(
+                                    rootId = albumId, checkSeriesId = seasonSeriesId,
+                                    title = r.title, cover = r.cover,
+                                    seasonIndex = seasons.getOrNull(seasonIdx)?.index ?: 1,
+                                    seasonSeriesId = seasonSeriesId, epNumber = epNumber, epId = epId,
+                                    posMs = Prefs.pos(epId),
+                                    knownSeasonCount = maxOf(seasons.size, 1),
+                                    knownSeasonIndex = latest?.index ?: (seasons.getOrNull(seasonIdx)?.index ?: 1),
+                                    knownEpisodeCount = latest?.episodeCount?.takeIf { it > 0 } ?: episodes.size,
+                                ))
                                 followed = now
                                 st.showToast(if (now) "已追更（本机）" else "已取消追更")
                             }

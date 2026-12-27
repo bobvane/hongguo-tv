@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.SideEffect
 import android.view.WindowManager
 import com.bobvane.hongguotv.data.Prefs
+import com.bobvane.hongguotv.data.FollowUpdates
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.data.Updater
 import androidx.compose.foundation.layout.Column
@@ -118,6 +119,10 @@ fun App() {
                 androidx.compose.runtime.withFrameNanos { }
                 FocusBus.request("tab:home")
                 Repo.warmup()
+                // 冷启动后台比对一次本机追更的新季/新集（6 小时内不重复），发现更新弹轻提示+红点
+                FollowUpdates.checkAsync(6 * 3600_000L) { u ->
+                    if (u.isNotEmpty()) st.showToast("有 ${u.size} 部追更剧有更新，去「我的-追更」查看")
+                }
             }
             // 冷启动显式检查一次更新（不依赖 ON_RESUME 是否已错过）；之后每次回到前台且距上次成功检查 ≥10 分钟再查。
             // 用同一个生命周期观察者内的去重变量，避免冷启动 + ON_RESUME 同时触发两次请求。

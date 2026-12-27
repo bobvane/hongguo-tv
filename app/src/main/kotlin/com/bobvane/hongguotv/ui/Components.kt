@@ -366,6 +366,7 @@ fun MediaCard(
     foot: String? = null,
     subtitle: String? = null,
     tags: List<String> = emptyList(),
+    redDot: Boolean = false,
     focusKey: String? = null
 ) {
     val c = LocalTvColors.current
@@ -383,6 +384,13 @@ fun MediaCard(
                     Box(Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xEBFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                         Text(badge, fontSize = 10.sp, color = Color(0xFF15161B), fontWeight = FontWeight.Bold, maxLines = 1)
                     }
+                }
+                if (redDot) {
+                    Box(
+                        Modifier.align(Alignment.TopStart).padding(7.dp).size(13.dp)
+                            .clip(CircleShape).background(Color(0xFFFF3B30))
+                            .border(1.5.dp, Color.White, CircleShape)
+                    )
                 }
                 if (corner != null) {
                     Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xB8111318)).padding(horizontal = 8.dp, vertical = 2.dp)) {

@@ -260,6 +260,13 @@ object Repo {
             io { c().seasons(seriesId) }
         }
 
+    /** 追更新季检测用：绕过 24h 缓存强制联网拉一次，并写回缓存。 */
+    suspend fun seasonsFresh(seriesId: String): Album {
+        val v = io { c().seasons(seriesId) }
+        runCatching { Cache.put("seasons_$seriesId", v.toJson().toString()) }
+        return v
+    }
+
     suspend fun seriesRecommend(seriesId: String): Recommend =
         cached("rec_$seriesId", 6 * 3600_000L, { it.toJson().toString() }, { Recommend.fromJson(JSONObject(it)) }) {
             io { c().seriesRecommend(seriesId) }
