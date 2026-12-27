@@ -121,7 +121,7 @@ fun FindScreen(st: AppState) {
 
     // ---- 筛选面板 ----
     var rows by remember { mutableStateOf<List<FilterRow>?>(null) }
-    var collapsed by remember { mutableStateOf(false) }
+    var collapsed by remember { mutableStateOf(true) }
     var sel by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val genre = sel["genre"] ?: ""
 

@@ -103,7 +103,7 @@ fun tvFocusOn(shape: Shape, focusKey: String?, onFocus: ((Boolean) -> Unit)?, on
             this.shape = shape
             clip = false
         }
-        .then(if (focused) Modifier.border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape) else Modifier)
+        .then(if (focused) Modifier.border(3.dp, c.focusRing, shape) else Modifier)
         .clip(shape)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     return TvFocus(m, focused)
@@ -311,7 +311,7 @@ fun Poster(
             modifier = Modifier.fillMaxSize()
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99101114)))))
-        if (f.focused) Box(Modifier.fillMaxSize().border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape))
+        if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, c.focusRing, shape))
         Text(
             title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
@@ -402,7 +402,7 @@ fun MediaCard(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(7.dp))
                 }
             }
-            if (f.focused) Box(Modifier.fillMaxSize().border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape))
+            if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, c.focusRing, shape))
         }
         Spacer(Modifier.height(7.dp))
         Text(
@@ -616,7 +616,7 @@ fun ContinueShelf(items: List<com.bobvane.hongguotv.data.Hist>, onOpen: (com.bob
                             Box(Modifier.fillMaxWidth(0.42f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
                         }
                     }
-                    if (f.focused) Box(Modifier.fillMaxSize().border(if (c.dark) 3.dp else 1.5.dp, c.focusRing, shape))
+                    if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, c.focusRing, shape))
                 }
                 Spacer(Modifier.height(7.dp))
                 Text(h.title.ifBlank { "—" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
