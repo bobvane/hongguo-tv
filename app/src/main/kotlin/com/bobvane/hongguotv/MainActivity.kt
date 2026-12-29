@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -257,12 +259,25 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
                 fontSize = 13.sp, color = c.text3
             )
             Spacer(Modifier.height(12.dp))
-            Text(
-                info.notes.ifBlank { "更新内容见 GitHub Release 页面。" },
-                fontSize = 13.sp, color = c.text2, lineHeight = 19.sp, maxLines = 10,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().height(180.dp).verticalScroll(rememberScrollState())
-            )
+            val notes = remember(info.notes) { Updater.parseReleaseNotes(info.notes) }
+            Text("本次更新", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Spacer(Modifier.height(6.dp))
+            Column(
+                Modifier.fillMaxWidth().height(180.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+            ) {
+                if (notes.isEmpty()) {
+                    Text("更新内容见 GitHub Release 页面。", fontSize = 13.sp, color = c.text3)
+                } else {
+                    notes.forEach { item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                            Box(Modifier.padding(top = 7.dp).size(6.dp).clip(CircleShape).background(c.accent))
+                            Spacer(Modifier.width(9.dp))
+                            Text(item, fontSize = 13.sp, color = c.text2, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
             if (st.updateErr != null) {
                 Spacer(Modifier.height(8.dp))
                 Text("下载失败：${st.updateErr}", fontSize = 13.sp, color = c.accent, maxLines = 2)
