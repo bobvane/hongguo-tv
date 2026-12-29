@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import com.bobvane.hongguotv.data.Prefs
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -257,6 +258,9 @@ fun ResBadge(text: String = "预留") {
 @Composable
 fun TopBar(st: AppState) {
     val c = LocalTvColors.current
+    // 订阅追更写入版本；有未读追更更新时在「我的」菜单叠红点
+    Prefs.followUpdateVersion
+    val hasFollowUpdates = Prefs.follows().any { it.hasUpdate }
     val tabs = listOf("home" to "首页", "find" to "找剧", "rank" to "排行榜", "new" to "新剧", "mine" to "我的")
     Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 43.dp)) {
         Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
@@ -281,6 +285,12 @@ fun TopBar(st: AppState) {
                         label, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
                         color = when { f.focused -> FocusInk; selected -> c.accent; else -> c.text2 }
                     )
+                    if (key == "mine" && hasFollowUpdates) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 1.dp)
+                                .size(9.dp).clip(CircleShape).background(Color(0xFFFF3B30))
+                        )
+                    }
                 }
             }
         }

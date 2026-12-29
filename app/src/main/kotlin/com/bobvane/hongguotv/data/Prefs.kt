@@ -2,6 +2,9 @@ package com.bobvane.hongguotv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -105,6 +108,10 @@ data class Resume(
 
 /** 本机存储：主题、历史、收藏、追更（不联网、无账号）。 */
 object Prefs {
+    /** 追更记录写入版本：供 TopBar / 我的等 Composable 订阅，红点实时联动。 */
+    var followUpdateVersion by mutableStateOf(0)
+        private set
+
     private lateinit var sp: SharedPreferences
 
     fun init(ctx: Context) {
@@ -291,6 +298,7 @@ object Prefs {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
         sp.edit().putString("follows", arr.toString()).apply()
+        followUpdateVersion++
     }
 
     /** 兼容 Album.id 与单季 seriesId；旧格式按标题兜底，避免跨季/迁移后找不到已追更。 */
