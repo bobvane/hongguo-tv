@@ -1074,6 +1074,9 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
 
         if (osdVisible && !immersive) {
+            // Apple TV 参考：控制层显示时整幅画面压暗到约 46% 亮度（54% 黑遮罩，不遮满屏），
+            // 5 秒后控制层自动隐藏，遮罩同步撤掉恢复全亮。
+            Box(Modifier.fillMaxSize().background(Color(0x8A000000)))
             // 顶部：返回圆钮 + 剧名玻璃胶囊；右上：选集 / 清晰度 玻璃胶囊
             Row(
                 Modifier.fillMaxWidth().padding(start = 42.dp, end = 42.dp, top = 30.dp),
