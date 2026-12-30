@@ -261,7 +261,7 @@ fun RankScreen(st: AppState) {
                 }
                 if (hasMore && items.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    TvButton(if (more) "加载中…" else "加载更多", onClick = { if (!more) loadMore() }, height = 42.dp, fontSize = 15.sp)
+                    TvButton(if (more) "加载中…" else "加载更多", onClick = { if (!more) loadMore() }, height = 48.dp, fontSize = 16.sp)
                 }
                 Spacer(Modifier.height(20.dp))
             }

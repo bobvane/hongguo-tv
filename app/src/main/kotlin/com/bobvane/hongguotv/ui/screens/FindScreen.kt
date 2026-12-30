@@ -222,7 +222,7 @@ fun FindScreen(st: AppState) {
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 13.sp, color = c.text),
+                textStyle = TextStyle(fontSize = 15.sp, color = c.text),
                 cursorBrush = SolidColor(c.text),
                 modifier = Modifier.width(310.dp).height(32.dp),
                 decorationBox = { inner ->
@@ -234,7 +234,7 @@ fun FindScreen(st: AppState) {
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (query.isEmpty()) {
-                            Text("输入剧名 / 关键词", fontSize = 13.sp, color = c.text3)
+                            Text("输入剧名 / 关键词", fontSize = 15.sp, color = c.text3)
                         }
                         inner()
                     }
@@ -252,7 +252,7 @@ fun FindScreen(st: AppState) {
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("搜索", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (sf.focused) FocusInk else Color.White)
+                Text("搜索", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (sf.focused) FocusInk else Color.White)
             }
         }
 
@@ -309,7 +309,7 @@ fun FindScreen(st: AppState) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("「$submitted」搜索结果 · ${list.size} 部", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
                             Spacer(Modifier.width(12.dp))
-                            TvButton("退出搜索", onClick = { submitted = ""; query = ""; FocusBus.request("find:searchbtn") }, height = 34.dp, fontSize = 13.sp)
+                            TvButton("退出搜索", onClick = { submitted = ""; query = ""; FocusBus.request("find:searchbtn") }, height = 44.dp, fontSize = 16.sp)
                         }
                         Spacer(Modifier.height(10.dp))
                         CardGrid(list) { s ->

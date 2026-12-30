@@ -112,21 +112,21 @@ fun MineScreen(st: AppState) {
         ) {
             Text("我的", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
             Spacer(Modifier.width(16.dp))
-            TvChip("收藏 · ${favs.size}", selected = tab == 0, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 0 }
+            TvChip("收藏 · ${favs.size}", selected = tab == 0, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 0 }
             Spacer(Modifier.width(8.dp))
             Box {
-                TvChip("追更 · ${follows.size}", selected = tab == 1, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 1 }
+                TvChip("追更 · ${follows.size}", selected = tab == 1, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 1 }
                 if (follows.any { it.hasUpdate }) {
                     Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(10.dp).clip(CircleShape).background(Color(0xFFFF3B30)))
                 }
             }
             Spacer(Modifier.width(8.dp))
-            TvChip("历史 · ${hist.size}", selected = tab == 2, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 2 }
+            TvChip("历史 · ${hist.size}", selected = tab == 2, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 2 }
             if (logged) {
                 Spacer(Modifier.width(8.dp))
-                TvChip("云收藏" + (cloudFavs?.let { " · ${it.size}" } ?: ""), selected = tab == 3, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 3 }
+                TvChip("云收藏" + (cloudFavs?.let { " · ${it.size}" } ?: ""), selected = tab == 3, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 3 }
                 Spacer(Modifier.width(8.dp))
-                TvChip("追更预约" + (cloudSubs?.let { " · ${it.size}" } ?: ""), selected = tab == 4, height = 38.dp, fontSize = 15.sp, horizontalPadding = 16.dp) { tab = 4 }
+                TvChip("追更预约" + (cloudSubs?.let { " · ${it.size}" } ?: ""), selected = tab == 4, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 4 }
             }
             Spacer(Modifier.weight(1f))
         }
@@ -150,19 +150,19 @@ fun MineScreen(st: AppState) {
                         fontSize = 13.sp, color = c.text2
                     )
                 }
-                TvButton("账号与登录", onClick = { st.go(Route.Login) }, height = 40.dp, fontSize = 14.sp)
+                TvButton("账号与登录", onClick = { st.go(Route.Login) }, height = 48.dp, fontSize = 16.sp)
                 Spacer(Modifier.width(8.dp))
                 TvButton("退出登录", onClick = {
                     Repo.logout(); logged = false; tab = 0; cloudFavs = null; cloudSubs = null
                     st.showToast("已退出登录")
-                }, height = 40.dp, fontSize = 14.sp)
+                }, height = 48.dp, fontSize = 16.sp)
             } else {
                 Column(Modifier.weight(1f)) {
                     Text("未登录", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
                     Spacer(Modifier.height(2.dp))
                     Text("登录后可同步红果云端收藏、追更预约和消息", fontSize = 13.sp, color = c.text2)
                 }
-                TvButton("抖音扫码登录", onClick = { st.go(Route.Login) }, primary = true, height = 42.dp, fontSize = 15.sp)
+                TvButton("抖音扫码登录", onClick = { st.go(Route.Login) }, primary = true, height = 48.dp, fontSize = 16.sp)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -191,15 +191,15 @@ private fun ManageHeader(
         Spacer(Modifier.weight(1f))
         extra?.invoke()
         if (extra != null) Spacer(Modifier.width(8.dp))
-        TvChip(if (manage) "完成" else "管理", selected = manage, height = 34.dp, fontSize = 13.sp, horizontalPadding = 12.dp) { onToggleManage() }
+        TvChip(if (manage) "完成" else "管理", selected = manage, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { onToggleManage() }
         if (manage) {
             Spacer(Modifier.width(8.dp))
             TvChip(
                 if (selectedCount > 0) "删除选中 ($selectedCount)" else "删除选中",
-                height = 34.dp, fontSize = 13.sp, horizontalPadding = 12.dp
+                height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp
             ) { onDeleteSelected() }
             Spacer(Modifier.width(8.dp))
-            TvChip("清空全部", height = 34.dp, fontSize = 13.sp, horizontalPadding = 12.dp) { onClearAll() }
+            TvChip("清空全部", height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { onClearAll() }
         }
     }
 }
@@ -233,8 +233,8 @@ private fun DeleteConfirmDialog(title: String, message: String, onConfirm: () ->
             Text(message, fontSize = 14.sp, color = c.text2)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton("取消", onClick = onDismiss, height = 40.dp, fontSize = 14.sp)
-                TvButton("确认删除", onClick = onConfirm, primary = true, height = 40.dp, fontSize = 14.sp)
+                TvButton("取消", onClick = onDismiss, height = 48.dp, fontSize = 16.sp)
+                TvButton("确认删除", onClick = onConfirm, primary = true, height = 48.dp, fontSize = 16.sp)
             }
         }
     }
@@ -318,7 +318,7 @@ private fun LocalFollows(follows: List<Follow>, st: AppState, onChanged: () -> U
                 },
                 onClearAll = { confirm = "清空全部本机追更？" to { finish({ Prefs.saveFollows(emptyList()) }, "已清空本机追更") } },
                 extra = {
-                    TvChip(if (FollowUpdates.checking) "检查中…" else "刷新更新", height = 34.dp, fontSize = 13.sp, horizontalPadding = 12.dp) {
+                    TvChip(if (FollowUpdates.checking) "检查中…" else "刷新更新", height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) {
                         FollowUpdates.checkAsync(0L) { u ->
                             onChanged()
                             st.showToast(if (u.isNotEmpty()) "有 ${u.size} 部追更剧更新" else "追更暂无新季/新集")
@@ -342,7 +342,7 @@ private fun LocalFollows(follows: List<Follow>, st: AppState, onChanged: () -> U
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    TvButton("全部已读", onClick = { Prefs.clearAllFollowUpdates(); onChanged(); st.showToast("已清除更新提示") }, height = 34.dp, fontSize = 12.sp)
+                    TvButton("全部已读", onClick = { Prefs.clearAllFollowUpdates(); onChanged(); st.showToast("已清除更新提示") }, height = 44.dp, fontSize = 16.sp)
                 }
                 Spacer(Modifier.height(8.dp))
             }

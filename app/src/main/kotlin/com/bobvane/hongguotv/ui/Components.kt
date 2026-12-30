@@ -149,7 +149,7 @@ fun TvButton(
     onClick: () -> Unit,
     primary: Boolean = false,
     modifier: Modifier = Modifier,
-    height: Dp = 44.dp,
+    height: Dp = 48.dp,
     fontSize: TextUnit = 16.sp,
     focusKey: String? = null
 ) {
@@ -159,32 +159,21 @@ fun TvButton(
         modifier
             .then(f.modifier)
             .height(height)
-            .background(
-                when {
-                    f.focused -> Color.White
-                    primary -> c.accent
-                    else -> c.glass
-                },
-                RoundedCornerShape(50)
-            )
-            .then(if (!f.focused && !primary) Modifier.border(1.dp, c.glassBorder, RoundedCornerShape(50)) else Modifier)
-            .padding(horizontal = 20.dp),
+            .background(if (f.focused) Color.White else c.glass, RoundedCornerShape(50))
+            .then(if (!f.focused) Modifier.border(1.dp, c.glassBorder, RoundedCornerShape(50)) else Modifier)
+            .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            color = when {
-                f.focused -> FocusInk
-                primary -> Color.White
-                else -> c.text
-            },
+            color = if (f.focused) FocusInk else c.text,
             fontSize = fontSize, fontWeight = FontWeight.Bold, maxLines = 1
         )
     }
 }
 
 @Composable
-fun CircleBtn(label: String, size: Dp = 38.dp, focusKey: String? = null, onClick: () -> Unit) {
+fun CircleBtn(label: String, size: Dp = 42.dp, focusKey: String? = null, onClick: () -> Unit) {
     val c = LocalTvColors.current
     val f = tvFocusOn(CircleShape, focusKey, onClick)
     Box(
@@ -203,11 +192,11 @@ fun TvChip(
     text: String,
     selected: Boolean = false,
     modifier: Modifier = Modifier,
-    height: Dp = 38.dp,
+    height: Dp = 44.dp,
     width: Dp? = null,
-    fontSize: TextUnit = 14.sp,
+    fontSize: TextUnit = 16.sp,
     shape: Shape = RoundedCornerShape(50),
-    horizontalPadding: Dp = 15.dp,
+    horizontalPadding: Dp = 20.dp,
     focusKey: String? = null,
     onClick: () -> Unit
 ) {
@@ -278,13 +267,13 @@ fun TopBar(st: AppState) {
                 val selected = st.tab == key
                 val f = tvFocusOn(RoundedCornerShape(50), "tab:$key") { st.tabTo(key) }
                 Box(
-                    Modifier.then(f.modifier).height(38.dp).clip(RoundedCornerShape(19.dp))
+                    Modifier.then(f.modifier).height(42.dp).clip(RoundedCornerShape(21.dp))
                         .background(if (f.focused) Color.White else Color.Transparent)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        label, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                        label, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
                         color = when { f.focused -> FocusInk; selected -> c.accent; else -> c.text2 }
                     )
                     if (key == "mine" && hasFollowUpdates) {
@@ -330,13 +319,13 @@ fun Poster(
             modifier = Modifier.align(Alignment.BottomStart).padding(9.dp)
         )
         if (badge != null) {
-            Box(Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xE6FFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+            Box(Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color(0xE6FFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                 Text(badge, fontSize = 11.sp, color = Color(0xFF15161B), fontWeight = FontWeight.Bold)
             }
         }
         if (corner != null) {
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xB8111318)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text(corner, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
+            Box(Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(Color(0xB8111318)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text(corner, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -406,8 +395,8 @@ fun MediaCard(
                     ))
                 }
                 if (badge != null) {
-                    Box(Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xEBFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                        Text(badge, fontSize = 10.sp, color = Color(0xFF15161B), fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(50)).background(Color(0xEBFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text(badge, fontSize = 12.sp, color = Color(0xFF15161B), fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 if (redDot) {
@@ -418,8 +407,8 @@ fun MediaCard(
                     )
                 }
                 if (corner != null) {
-                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xB8111318)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                        Text(corner, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(50)).background(Color(0xB8111318)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text(corner, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 if (foot != null) {
@@ -454,8 +443,8 @@ fun MediaCard(
 @Composable
 fun SectionHead(title: String, sub: String? = null, more: String? = null, onMore: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val c = LocalTvColors.current
-    Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black, color = c.text)
+    Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Text(title, fontSize = 25.sp, fontWeight = FontWeight.Black, color = c.text)
         if (sub != null) {
             Spacer(Modifier.width(12.dp))
             Text(sub, fontSize = 12.sp, color = c.text3, fontWeight = FontWeight.SemiBold)
@@ -578,11 +567,11 @@ fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onRe
 private fun HeroButton(text: String, primary: Boolean, onClick: () -> Unit, onFocused: () -> Unit = {}) {
     val f = tvFocusOn(RoundedCornerShape(50), null, onFocus = { if (it) onFocused() }, onClick = onClick)
     Box(
-        Modifier.then(f.modifier).height(46.dp)
+        Modifier.then(f.modifier).height(48.dp)
             .shadow(if (primary) 12.dp else 0.dp, RoundedCornerShape(50), clip = false)
             .background(if (f.focused) Color.White else if (primary) Color(0x4DFFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(50))
             .then(if (!f.focused) Modifier.border(1.dp, if (primary) Color(0xAAFFFFFF) else Color(0x55FFFFFF), RoundedCornerShape(50)) else Modifier)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (f.focused) FocusInk else Color.White, maxLines = 1)
@@ -646,7 +635,7 @@ fun ContinueShelf(items: List<com.bobvane.hongguotv.data.Hist>, onOpen: (com.bob
                             contentAlignment = Alignment.Center
                         ) { Text("▶", color = Color.White, fontSize = 15.sp) }
                         Box(Modifier.align(Alignment.TopEnd).padding(9.dp).clip(RoundedCornerShape(50)).background(Color(0x9E0A0A12)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                            Text("第 ${h.epNumber} 集", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("第 ${h.epNumber} 集", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 9.dp).height(4.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
                             Box(Modifier.fillMaxWidth(0.42f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
@@ -680,6 +669,6 @@ fun ContinueCard(h: com.bobvane.hongguotv.data.Hist, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text("第 ${h.epNumber} 集", fontSize = 14.sp, color = c.text2, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(14.dp))
-        TvButton("▶ 继续播放", onClick = onClick, primary = true, height = 40.dp, fontSize = 14.sp)
+        TvButton("▶ 继续播放", onClick = onClick, primary = true, height = 44.dp, fontSize = 16.sp)
     }
 }

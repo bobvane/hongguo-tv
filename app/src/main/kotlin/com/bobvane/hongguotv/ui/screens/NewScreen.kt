@@ -102,9 +102,9 @@ fun NewScreen(st: AppState) {
         ) {
             Text("新剧", fontSize = 30.sp, fontWeight = FontWeight.Black, color = c.text)
             Spacer(Modifier.width(16.dp))
-            TvChip("新剧推荐", selected = tab == 0, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) { tab = 0 }
+            TvChip("新剧推荐", selected = tab == 0, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 0 }
             Spacer(Modifier.width(8.dp))
-            TvChip("上新日历", selected = tab == 1, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) { tab = 1 }
+            TvChip("上新日历", selected = tab == 1, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { tab = 1 }
             Spacer(Modifier.width(14.dp))
             Text(
                 if (tab == 0) "按上架时间 · 最新在前" else "可预约 · 上线后这里会标「已上线」",
@@ -129,7 +129,7 @@ fun NewScreen(st: AppState) {
                             )
                         }
                         if (rHasMore) {
-                            TvButton(if (rMore) "加载中…" else "加载更多", onClick = { if (!rMore) loadRecommend(rCursor) }, height = 42.dp, fontSize = 15.sp)
+                            TvButton(if (rMore) "加载中…" else "加载更多", onClick = { if (!rMore) loadRecommend(rCursor) }, height = 48.dp, fontSize = 16.sp)
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -146,7 +146,7 @@ fun NewScreen(st: AppState) {
                     dates.forEach { d ->
                         val on = (date ?: page?.date) == d
                         val label = (if (d == today) "今天 " else "") + if (d.length >= 8) "${d.substring(4, 6)}-${d.substring(6, 8)}" else d
-                        TvChip(label, selected = on, height = 36.dp, fontSize = 14.sp, horizontalPadding = 14.dp) { date = d }
+                        TvChip(label, selected = on, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) { date = d }
                     }
                 }
             }

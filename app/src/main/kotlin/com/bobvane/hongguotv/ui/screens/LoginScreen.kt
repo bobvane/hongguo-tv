@@ -161,8 +161,8 @@ fun LoginScreen(st: AppState) {
                     Text(status, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TvButton("换一张二维码", onClick = { refreshKey++ }, height = 44.dp, fontSize = 15.sp)
-                        TvButton("返回", onClick = { st.back() }, height = 44.dp, fontSize = 15.sp)
+                        TvButton("换一张二维码", onClick = { refreshKey++ }, height = 48.dp, fontSize = 16.sp)
+                        TvButton("返回", onClick = { st.back() }, height = 48.dp, fontSize = 16.sp)
                     }
                 }
             }
@@ -187,9 +187,9 @@ fun LoginScreen(st: AppState) {
                     logged = false; userName = ""; douyin = ""; avatar = ""
                     refreshKey++
                     st.showToast("已退出登录")
-                }, height = 44.dp, fontSize = 15.sp)
+                }, height = 48.dp, fontSize = 16.sp)
                 Spacer(Modifier.width(10.dp))
-                TvButton("返回", onClick = { st.back() }, height = 44.dp, fontSize = 15.sp)
+                TvButton("返回", onClick = { st.back() }, height = 48.dp, fontSize = 16.sp)
             }
         }
     }
