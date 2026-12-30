@@ -96,7 +96,7 @@ fun SettingsScreen(st: AppState) {
             ) {
                 when (cat) {
                     0 -> { // 外观
-                        SettingCard("主题配色", "Apple TV 中灰影院感（中灰渐变 + 红/蓝/橙环境光晕 + 58% 白玻璃）/ 黑色（纯黑 + 深灰卡片）。播放区域固定黑色。") {
+                        SettingCard("主题配色", "Apple TV 中灰影院感（中性中灰渐变 + 58% 白玻璃）/ 黑色（纯黑 + 深灰卡片）。播放区域固定黑色。") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("gray" to "灰色", "dark" to "黑色").forEach { (k, label) ->
                                     TvChip(label, selected = st.theme == k, height = 38.dp, fontSize = 15.sp, horizontalPadding = 18.dp) {

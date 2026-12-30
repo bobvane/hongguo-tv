@@ -2,7 +2,6 @@ package com.bobvane.hongguotv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -13,9 +12,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
@@ -33,7 +29,7 @@ data class TvColors(
     val focusRing: Color = Color.White
 )
 
-/** Apple TV 中灰影院感浅色主题（#EAE9EE→#D9D8DF→#CECED5 渐变 + 红/蓝/橙光晕 + 58% 白玻璃；文字 #17181C）。 */
+/** Apple TV 中灰影院感浅色主题（中性 #EAE9EE→#D9D8DF→#CECED5 渐变 + 58% 白玻璃；文字 #17181C）。 */
 val GrayColors = TvColors(
     bg = Color(0xFFEAE9EE), bg2 = Color(0xFFD9D8DF), surface = Color(0xFFFBFBFD), surface2 = Color(0xFFE5E5EA),
     text = Color(0xFF17181C), text2 = Color(0xFF5A5C63), text3 = Color(0xFF696B74),
@@ -78,7 +74,7 @@ fun TvTheme(theme: String, content: @Composable () -> Unit) {
     }
 }
 
-/** Apple 风格背景：纯系统背景色（灰 #F2F2F7 / 黑 #000000），不再叠加彩色环境光。 */
+/** Apple TV 中灰影院感背景：浅色中性中灰渐变，深色近黑渐变，无彩色光晕。 */
 @Composable
 fun AtvBackground(content: @Composable BoxScope.() -> Unit) {
     val c = LocalTvColors.current
@@ -86,21 +82,5 @@ fun AtvBackground(content: @Composable BoxScope.() -> Unit) {
         Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF0A0A0E), Color(0xFF07070A)))
     else
         Brush.verticalGradient(listOf(Color(0xFFEAE9EE), Color(0xFFD9D8DF), Color(0xFFCECED5)))
-    BoxWithConstraints(Modifier.fillMaxSize().background(grad)) {
-        if (!c.dark) {
-            // Apple TV 浅色影院感：红/冷蓝/暖橙三束低强度环境光晕，叠在中灰渐变上
-            val density = LocalDensity.current
-            val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
-            Box(Modifier.fillMaxSize().background(
-                Brush.radialGradient(listOf(Color(0x33FF3B30), Color.Transparent),
-                    center = Offset(w * 0.16f, h * 0.12f), radius = w * 0.58f)))
-            Box(Modifier.fillMaxSize().background(
-                Brush.radialGradient(listOf(Color(0x263A7AFF), Color.Transparent),
-                    center = Offset(w * 0.85f, h * 0.20f), radius = w * 0.52f)))
-            Box(Modifier.fillMaxSize().background(
-                Brush.radialGradient(listOf(Color(0x24FF9F0A), Color.Transparent),
-                    center = Offset(w * 0.52f, h * 0.92f), radius = w * 0.55f)))
-        }
-        content()
-    }
+    Box(Modifier.fillMaxSize().background(grad)) { content() }
 }

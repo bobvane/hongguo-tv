@@ -165,18 +165,6 @@ fun MineScreen(st: AppState) {
                 TvButton("抖音扫码登录", onClick = { st.go(Route.Login) }, primary = true, height = 42.dp, fontSize = 15.sp)
             }
         }
-        // 4 个玻璃统计胶囊（Apple TV 我的页风格），点击直达对应列表
-        Row(Modifier.padding(horizontal = 43.dp).padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val updates = follows.count { it.hasUpdate }
-            TvChip("收藏 · ${favs.size}", selected = tab == 0, height = 44.dp, fontSize = 14.sp,
-                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 0 }
-            TvChip("追更 · ${follows.size}" + if (updates > 0) " ●" else "", selected = tab == 1, height = 44.dp, fontSize = 14.sp,
-                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 1 }
-            TvChip("历史 · ${hist.size}", selected = tab == 2, height = 44.dp, fontSize = 14.sp,
-                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 2 }
-            TvChip("更新 · $updates", selected = false, height = 44.dp, fontSize = 14.sp,
-                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 1 }
-        }
         Spacer(Modifier.height(12.dp))
 
         when (tab) {
