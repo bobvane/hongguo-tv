@@ -1,6 +1,7 @@
 package com.bobvane.hongguotv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -217,11 +219,44 @@ fun RankScreen(st: AppState) {
                         ActorRow(idx, item, rankKey(idx, item))
                         Spacer(Modifier.height(8.dp))
                     }
-                    else -> items.forEachIndexed { idx, item ->
-                        RankRow(idx, item, rankKey(idx, item)) {
-                            if (item.seriesId.isNotBlank()) st.go(Route.Detail(item.seriesId, item.title))
+                    else -> {
+                        // Apple TV 风格 Top 3 大卡（48sp 排名数字），其余维持榜单行
+                        val top3 = items.take(3)
+                        if (top3.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                top3.forEachIndexed { idx, item ->
+                                    val f = tvFocusOn(RoundedCornerShape(16.dp), rankKey(idx, item)) {
+                                        if (item.seriesId.isNotBlank()) st.go(Route.Detail(item.seriesId, item.title))
+                                    }
+                                    Box(
+                                        Modifier.size(200.dp, 300.dp).then(f.modifier)
+                                            .shadow(if (f.focused) 26.dp else 10.dp, RoundedCornerShape(16.dp), clip = false)
+                                            .clip(RoundedCornerShape(16.dp)).background(c.bg2)
+                                    ) {
+                                        AsyncImage(model = item.coverUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize())
+                                        Box(Modifier.fillMaxSize().background(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))
+                                        ))
+                                        Text(
+                                            "${item.position.takeIf { it > 0 } ?: (idx + 1)}",
+                                            fontSize = 48.sp, fontWeight = FontWeight.Black, color = Color.White,
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                                        )
+                                        if (f.focused) Box(Modifier.fillMaxSize().border(3.dp, c.focusRing, RoundedCornerShape(16.dp)))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
                         }
-                        Spacer(Modifier.height(8.dp))
+                        items.drop(3).forEachIndexed { di, item ->
+                            val idx = di + 3
+                            RankRow(idx, item, rankKey(idx, item)) {
+                                if (item.seriesId.isNotBlank()) st.go(Route.Detail(item.seriesId, item.title))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
                 }
                 if (hasMore && items.isNotEmpty()) {

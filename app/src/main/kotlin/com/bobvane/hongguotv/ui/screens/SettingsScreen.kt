@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.TopBar
 import com.bobvane.hongguotv.ui.TvChip
+import com.bobvane.hongguotv.ui.atvGlass
 import com.bobvane.hongguotv.ui.tvFocus
 
 private val CATS = listOf("外观", "播放", "账号与互动", "内容与缓存", "关于")
@@ -103,7 +105,7 @@ fun SettingsScreen(st: AppState) {
                                 }
                             }
                         }
-                        SettingCard("遥控焦点", "Apple 式焦点：白色胶囊 + 系统红/白描边 + 放大 + 投影；选中用 systemRed 强调色（不占白色）。") {
+                        SettingCard("遥控焦点", "Apple TV 式焦点：白色胶囊 + 白色 3dp 描边 + 柔光投影 + 放大；选中用 systemRed 强调色（不占白色）。") {
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(FocusYellow)
                                     .border(1.dp, c.line, RoundedCornerShape(50))
@@ -246,10 +248,15 @@ fun SettingsScreen(st: AppState) {
 private fun SettingCard(title: String, desc: String, control: @Composable () -> Unit) {
     val c = LocalTvColors.current
     Column(
-        Modifier.fillMaxWidth().border(1.dp, c.line, RoundedCornerShape(14.dp)).background(c.surface, RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().atvGlass(RoundedCornerShape(16.dp), 8.dp)
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) { Text("•", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.accent) }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = c.text)
                 Spacer(Modifier.height(4.dp))

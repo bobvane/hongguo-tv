@@ -40,6 +40,7 @@ import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.CircleBtn
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.TvButton
+import com.bobvane.hongguotv.ui.atvGlass
 import com.bobvane.hongguotv.ui.TvChip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -124,7 +125,7 @@ fun LoginScreen(st: AppState) {
         }
 
         if (!logged) {
-            Row(Modifier.padding(horizontal = 43.dp).padding(top = 24.dp)) {
+            Row(Modifier.padding(horizontal = 43.dp).padding(top = 24.dp).atvGlass(RoundedCornerShape(20.dp), 12.dp).padding(18.dp)) {
                 Box(
                     Modifier.width(360.dp).height(360.dp).clip(RoundedCornerShape(18.dp)).background(c.bg2),
                     contentAlignment = Alignment.Center

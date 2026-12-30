@@ -100,7 +100,7 @@ fun tvFocusOn(shape: Shape, focusKey: String?, onFocus: ((Boolean) -> Unit)?, on
         .graphicsLayer {
             val s = if (focused) 1.06f else 1f
             scaleX = s; scaleY = s
-            shadowElevation = if (focused) 20.dp.toPx() else 0f
+            shadowElevation = if (focused) 28.dp.toPx() else 0f
             this.shape = shape
             clip = false
         }
@@ -382,14 +382,27 @@ fun MediaCard(
     val c = LocalTvColors.current
     val shape = RoundedCornerShape(16.dp)
     val f = cardFocusModifier(shape, focusKey, onClick)
+    val parallax = if (f.focused) 1f else 0f
     Column(modifier.width(width).then(f.modifier)) {
         Box(
             Modifier.fillMaxWidth().height(coverHeight)
-                .shadow(if (f.focused) 24.dp else 8.dp, shape, clip = false)
+                .shadow(if (f.focused) 30.dp else 8.dp, shape, clip = false)
         ) {
             Box(Modifier.fillMaxSize().clip(shape).background(c.bg2)) {
-                AsyncImage(model = coverUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                // 聚焦分层视差：封面轻微上浮放大 + 斜向高光扫过（纯 GPU 合成，Android 9 可跑）
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    translationY = -5.dp.toPx() * parallax
+                    scaleX = 1f + 0.025f * parallax; scaleY = scaleX
+                }) {
+                    AsyncImage(model = coverUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22101114), Color.Transparent, Color(0xAA101114)))))
+                if (parallax > 0.01f) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.42f * parallax }.background(
+                        Brush.linearGradient(listOf(Color.Transparent, Color(0x55FFFFFF), Color.Transparent),
+                            start = androidx.compose.ui.geometry.Offset(0f, 0f), end = androidx.compose.ui.geometry.Offset(400f, 600f))
+                    ))
+                }
                 if (badge != null) {
                     Box(Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xEBFFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                         Text(badge, fontSize = 10.sp, color = Color(0xFF15161B), fontWeight = FontWeight.Bold, maxLines = 1)
@@ -459,11 +472,12 @@ fun PosterShelf(
     sub: String?,
     items: List<SeriesSummary>,
     focusPrefix: String = "shelf:",
-    onOpen: (SeriesSummary) -> Unit
+    onOpen: (SeriesSummary) -> Unit,
+    onMore: (() -> Unit)? = null
 ) {
     if (items.isEmpty()) return
     Column(Modifier.padding(horizontal = 43.dp)) {
-        SectionHead(title, sub)
+        SectionHead(title, sub, more = if (onMore != null) "查看全部 ›" else null, onMore = onMore)
     }
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(316.dp),
@@ -525,15 +539,25 @@ fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onRe
                 Box(Modifier.clip(RoundedCornerShape(50)).background(LocalTvColors.current.accent).padding(horizontal = 10.dp, vertical = 3.dp)) {
                     Text("红果热播 · 第 1 名", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.ExtraBold)
                 }
-                if (item.episodeCount > 0) {
-                    Spacer(Modifier.width(10.dp))
-                    Text("全 ${item.episodeCount} 集", fontSize = 13.sp, color = Color(0xFFE3E3EA), fontWeight = FontWeight.Bold)
-                }
             }
             Spacer(Modifier.height(10.dp))
-            Text(item.title.ifBlank { "红果短剧" }, fontSize = 38.sp, fontWeight = FontWeight.Black, color = Color.White,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 44.sp)
-            Spacer(Modifier.height(10.dp))
+            Text(item.title.ifBlank { "红果短剧" }, fontSize = 44.sp, fontWeight = FontWeight.Black, color = Color.White,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 50.sp)
+            Spacer(Modifier.height(6.dp))
+            // Apple TV 风格元数据胶囊行
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chips = listOfNotNull(
+                    item.category.takeIf { it.isNotBlank() },
+                    if (item.episodeCount > 0) "全 ${item.episodeCount} 集" else null
+                )
+                chips.forEach { label ->
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF))
+                        .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                        Text(label, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 item.description.ifBlank { "红果短剧 · 免费短剧" }, fontSize = 14.sp,
                 color = Color(0xCCFFFFFF), maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp
@@ -553,9 +577,9 @@ private fun HeroButton(text: String, primary: Boolean, onClick: () -> Unit, onFo
     val f = tvFocusOn(RoundedCornerShape(50), null, onFocus = { if (it) onFocused() }, onClick = onClick)
     Box(
         Modifier.then(f.modifier).height(46.dp)
-            .shadow(if (primary) 14.dp else 0.dp, RoundedCornerShape(50), clip = false)
-            .background(if (f.focused) Color.White else if (primary) LocalTvColors.current.accent else Color(0x33FFFFFF), RoundedCornerShape(50))
-            .then(if (!primary && !f.focused) Modifier.border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(50)) else Modifier)
+            .shadow(if (primary) 12.dp else 0.dp, RoundedCornerShape(50), clip = false)
+            .background(if (f.focused) Color.White else if (primary) Color(0x4DFFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(50))
+            .then(if (!f.focused) Modifier.border(1.dp, if (primary) Color(0xAAFFFFFF) else Color(0x55FFFFFF), RoundedCornerShape(50)) else Modifier)
             .padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center
     ) {

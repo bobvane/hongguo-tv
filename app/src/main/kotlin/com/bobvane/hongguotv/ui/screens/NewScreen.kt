@@ -2,6 +2,8 @@ package com.bobvane.hongguotv.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -153,9 +155,24 @@ fun NewScreen(st: AppState) {
                 page == null -> StateBox("正在加载上新日历…")
                 page!!.items.isEmpty() -> StateBox("这一天暂无上新")
                 else -> {
-                    Column(Modifier.padding(horizontal = 43.dp).padding(top = 14.dp)) {
-                        CardGrid(page!!.items) { n ->
-                            NewCard(n, "ncal:${n.seriesId}") { st.go(Route.Detail(n.seriesId, n.title)) }
+                    Column(Modifier.padding(top = 14.dp)) {
+                        val d = date ?: page?.date ?: ""
+                        val label = (if (d == today) "今天" else if (d.length >= 8) "${d.substring(4, 6)}-${d.substring(6, 8)}" else d) +
+                            " · ${page!!.items.size} 部"
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.padding(horizontal = 43.dp), verticalAlignment = Alignment.Bottom
+                        ) {
+                            Text(label, fontSize = 25.sp, fontWeight = FontWeight.Black, color = c.text)
+                        }
+                        androidx.compose.foundation.lazy.LazyRow(
+                            modifier = Modifier.fillMaxWidth().height(316.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 43.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
+                            items(page!!.items.size) { i ->
+                                val n = page!!.items[i]
+                                NewCard(n, "ncal:${n.seriesId}") { st.go(Route.Detail(n.seriesId, n.title)) }
+                            }
                         }
                     }
                     Spacer(Modifier.height(24.dp))

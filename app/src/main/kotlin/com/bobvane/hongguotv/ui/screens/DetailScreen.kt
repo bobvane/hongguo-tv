@@ -38,6 +38,7 @@ import com.bobvane.hongguotv.ui.AppState
 import com.bobvane.hongguotv.ui.CardGrid
 import com.bobvane.hongguotv.ui.CircleBtn
 import com.bobvane.hongguotv.ui.LocalTvColors
+import com.bobvane.hongguotv.ui.atvGlass
 import com.bobvane.hongguotv.ui.MediaCard
 import com.bobvane.hongguotv.ui.TvChip
 import com.bobvane.hongguotv.ui.Route
@@ -117,7 +118,10 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
             series == null -> StateBox("正在加载…")
             else -> {
                 val s = series!!
-                Row(Modifier.padding(horizontal = 43.dp), verticalAlignment = Alignment.Top) {
+                Row(
+                    Modifier.padding(horizontal = 43.dp).atvGlass(RoundedCornerShape(20.dp), 12.dp).padding(20.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
                     // 竖版海报
                     Box(Modifier.width(196.dp).height(276.dp).background(c.bg2, RoundedCornerShape(18.dp))) {
                         AsyncImage(model = s.coverUrl, contentDescription = null, contentScale = ContentScale.Crop,

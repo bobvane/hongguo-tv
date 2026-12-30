@@ -44,6 +44,7 @@ import com.bobvane.hongguotv.data.Hist
 import com.bobvane.hongguotv.data.Prefs
 import com.bobvane.hongguotv.data.Repo
 import com.bobvane.hongguotv.ui.AppState
+import com.bobvane.hongguotv.ui.atvGlass
 import com.bobvane.hongguotv.ui.CardGrid
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.MediaCard
@@ -133,7 +134,7 @@ fun MineScreen(st: AppState) {
         // 账号区
         Row(
             Modifier.padding(horizontal = 43.dp).padding(top = 10.dp).fillMaxWidth()
-                .background(c.surface2, RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+                .atvGlass(RoundedCornerShape(20.dp), 12.dp).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (logged) {
@@ -163,6 +164,18 @@ fun MineScreen(st: AppState) {
                 }
                 TvButton("抖音扫码登录", onClick = { st.go(Route.Login) }, primary = true, height = 42.dp, fontSize = 15.sp)
             }
+        }
+        // 4 个玻璃统计胶囊（Apple TV 我的页风格），点击直达对应列表
+        Row(Modifier.padding(horizontal = 43.dp).padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val updates = follows.count { it.hasUpdate }
+            TvChip("收藏 · ${favs.size}", selected = tab == 0, height = 44.dp, fontSize = 14.sp,
+                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 0 }
+            TvChip("追更 · ${follows.size}" + if (updates > 0) " ●" else "", selected = tab == 1, height = 44.dp, fontSize = 14.sp,
+                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 1 }
+            TvChip("历史 · ${hist.size}", selected = tab == 2, height = 44.dp, fontSize = 14.sp,
+                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 2 }
+            TvChip("更新 · $updates", selected = false, height = 44.dp, fontSize = 14.sp,
+                horizontalPadding = 12.dp, modifier = Modifier.weight(1f)) { tab = 1 }
         }
         Spacer(Modifier.height(12.dp))
 
@@ -250,7 +263,7 @@ private fun LocalFavs(favs: List<Fav>, st: AppState, onChanged: () -> Unit) {
         action(); selected = emptySet(); manage = false; onChanged(); st.showToast(msg)
     }
 
-    Column(Modifier.padding(horizontal = 43.dp)) {
+    Column(Modifier.padding(horizontal = 43.dp).atvGlass(RoundedCornerShape(20.dp), 8.dp).padding(12.dp)) {
         if (favs.isEmpty()) {
             Box(Modifier.padding(top = 24.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -299,7 +312,7 @@ private fun LocalFollows(follows: List<Follow>, st: AppState, onChanged: () -> U
         action(); selected = emptySet(); manage = false; onChanged(); st.showToast(msg)
     }
 
-    Column(Modifier.padding(horizontal = 43.dp)) {
+    Column(Modifier.padding(horizontal = 43.dp).atvGlass(RoundedCornerShape(20.dp), 8.dp).padding(12.dp)) {
         if (follows.isEmpty()) {
             Box(Modifier.padding(top = 24.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -402,7 +415,7 @@ private fun LocalHist(hist: List<Hist>, st: AppState, onChanged: () -> Unit) {
         action(); selected = emptySet(); manage = false; onChanged(); st.showToast(msg)
     }
 
-    Column(Modifier.padding(horizontal = 43.dp)) {
+    Column(Modifier.padding(horizontal = 43.dp).atvGlass(RoundedCornerShape(20.dp), 8.dp).padding(12.dp)) {
         if (hist.isEmpty()) {
             Box(Modifier.padding(top = 24.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

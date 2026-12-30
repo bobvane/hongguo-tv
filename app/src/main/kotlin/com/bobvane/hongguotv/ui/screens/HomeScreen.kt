@@ -73,13 +73,11 @@ fun HomeScreen(st: AppState) {
                             st.go(Route.Play(h.seriesId, h.title, h.cover, h.epId, h.epNumber, resume))
                         }
                     }
-                    PosterShelf("热播精选", "来自红果推荐", list.drop(1).take(10), "home:") {
-                        st.go(Route.Detail(it.id, it.title))
-                    }
+                    PosterShelf("热播精选", "来自红果推荐", list.drop(1).take(10), "home:",
+                        onOpen = { st.go(Route.Detail(it.id, it.title)) }, onMore = { st.tabTo("find") })
                     if (list.size > 8) {
-                        PosterShelf("为你推荐", null, list.drop(8).take(10), "home2:") {
-                            st.go(Route.Detail(it.id, it.title))
-                        }
+                        PosterShelf("为你推荐", null, list.drop(8).take(10), "home2:",
+                            onOpen = { st.go(Route.Detail(it.id, it.title)) }, onMore = { st.tabTo("find") })
                     }
                     Spacer(Modifier.height(24.dp))
                 }

@@ -39,7 +39,7 @@ val GrayColors = TvColors(
     line = Color(0x4D3C3C43), ring = Color(0xFFC6C6C8), gold = Color(0xFFFF9500), accent = Color(0xFFFF3B30),
     scrim = Color(0xF2F2F2F7),
     dark = false,
-    glass = Color(0xE6FFFFFF), glassBorder = Color(0x1F3C3C43), focusRing = Color(0xCCFF3B30)
+    glass = Color(0xE6FFFFFF), glassBorder = Color(0x1F3C3C43), focusRing = Color.White
 )
 
 /** 黑色主题（Apple 深色外观 / systemBackground #000000 + secondarySystemBackground #1C1C1E，强调色 systemRed #FF453A）。 */
