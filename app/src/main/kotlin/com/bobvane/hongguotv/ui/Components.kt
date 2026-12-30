@@ -60,7 +60,9 @@ val FocusInk = Color(0xFF111318)
 fun Modifier.atvGlass(shape: Shape = RoundedCornerShape(20.dp), elevation: Dp = 10.dp): Modifier {
     val c = LocalTvColors.current
     return this
-        .shadow(elevation, shape, clip = false)
+        .shadow(elevation, shape, clip = false,
+            ambientColor = if (c.dark) Color(0x80000000) else Color(0x241C1C30),
+            spotColor = if (c.dark) Color(0x80000000) else Color(0x241C1C30))
         .background(c.glass, shape)
         .border(1.dp, c.glassBorder, shape)
 }

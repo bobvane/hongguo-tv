@@ -2,6 +2,7 @@ package com.bobvane.hongguotv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +14,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
@@ -30,16 +33,16 @@ data class TvColors(
     val focusRing: Color = Color.White
 )
 
-/** 灰色主题（Apple 浅色外观 / systemGroupedBackground #F2F2F7 + 白色 cell，强调色 systemRed #FF3B30）。 */
+/** Apple TV 中灰影院感浅色主题（#EAE9EE→#D9D8DF→#CECED5 渐变 + 红/蓝/橙光晕 + 58% 白玻璃；文字 #17181C）。 */
 val GrayColors = TvColors(
-    bg = Color(0xFFF2F2F7), bg2 = Color(0xFFE5E5EA), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF2F2F7),
-    text = Color(0xFF000000), text2 = Color(0x993C3C43), text3 = Color(0x4D3C3C43),
+    bg = Color(0xFFEAE9EE), bg2 = Color(0xFFD9D8DF), surface = Color(0xFFFBFBFD), surface2 = Color(0xFFE5E5EA),
+    text = Color(0xFF17181C), text2 = Color(0xFF5A5C63), text3 = Color(0xFF696B74),
     chip = Color(0x29787880), chipFg = Color(0xFF1C1C1E),
     inverse = Color(0xFF1C1C1E), inverseFg = Color(0xFFFFFFFF),
-    line = Color(0x4D3C3C43), ring = Color(0xFFC6C6C8), gold = Color(0xFFFF9500), accent = Color(0xFFFF3B30),
-    scrim = Color(0xF2F2F2F7),
+    line = Color(0x3317181C), ring = Color(0xFFC6C6C8), gold = Color(0xFFFF9500), accent = Color(0xFFFF3B30),
+    scrim = Color(0xCCEAE9EE),
     dark = false,
-    glass = Color(0xE6FFFFFF), glassBorder = Color(0x1F3C3C43), focusRing = Color.White
+    glass = Color(0x94FFFFFF), glassBorder = Color(0xC7FFFFFF), focusRing = Color.White
 )
 
 /** 黑色主题（Apple 深色外观 / systemBackground #000000 + secondarySystemBackground #1C1C1E，强调色 systemRed #FF453A）。 */
@@ -79,5 +82,25 @@ fun TvTheme(theme: String, content: @Composable () -> Unit) {
 @Composable
 fun AtvBackground(content: @Composable BoxScope.() -> Unit) {
     val c = LocalTvColors.current
-    Box(Modifier.fillMaxSize().background(c.bg)) { content() }
+    val grad = if (c.dark)
+        Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF0A0A0E), Color(0xFF07070A)))
+    else
+        Brush.verticalGradient(listOf(Color(0xFFEAE9EE), Color(0xFFD9D8DF), Color(0xFFCECED5)))
+    BoxWithConstraints(Modifier.fillMaxSize().background(grad)) {
+        if (!c.dark) {
+            // Apple TV 浅色影院感：红/冷蓝/暖橙三束低强度环境光晕，叠在中灰渐变上
+            val density = LocalDensity.current
+            val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
+            Box(Modifier.fillMaxSize().background(
+                Brush.radialGradient(listOf(Color(0x33FF3B30), Color.Transparent),
+                    center = Offset(w * 0.16f, h * 0.12f), radius = w * 0.58f)))
+            Box(Modifier.fillMaxSize().background(
+                Brush.radialGradient(listOf(Color(0x263A7AFF), Color.Transparent),
+                    center = Offset(w * 0.85f, h * 0.20f), radius = w * 0.52f)))
+            Box(Modifier.fillMaxSize().background(
+                Brush.radialGradient(listOf(Color(0x24FF9F0A), Color.Transparent),
+                    center = Offset(w * 0.52f, h * 0.92f), radius = w * 0.55f)))
+        }
+        content()
+    }
 }

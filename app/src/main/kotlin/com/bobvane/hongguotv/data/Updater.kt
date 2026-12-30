@@ -233,11 +233,27 @@ object Updater {
                         continue
                     }
                     200, 206 -> {
-                        if (code == 200) existing = 0L
-                        val total = if (code == 206) existing + conn.contentLengthLong else conn.contentLengthLong
-                        Log.d("ohg", "update download start src=${src.name} code=$code range=$existing total=$total")
+                        // 网关 HTTP/2 206 常不带 Content-Length，必须从 Content-Range 推算长度并核对起点
+                        val rangeHdr = conn.getHeaderField("Content-Range")
+                        val m = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+)").find(rangeHdr.orEmpty())
+                        val cl = conn.contentLengthLong
+                        val rangeStart = m?.groupValues?.getOrNull(1)?.toLongOrNull()
+                        val rangeBytes = m?.let { it.groupValues[2].toLong() - it.groupValues[3].toLong() + 1 } ?: -1L
+                        val serverTotal = m?.groupValues?.getOrNull(3)?.toLongOrNull()
+                        if (serverTotal != null && info.size > 0 && serverTotal != info.size) {
+                            error("下载失败：源声明大小不符（源 $serverTotal / Release ${info.size}）")
+                        }
+                        val append = code == 206 && rangeStart == existing && rangeStart != null
+                        if (!append) existing = 0L
+                        val chunkExpected = when {
+                            rangeBytes > 0 -> rangeBytes
+                            cl > 0 -> cl
+                            else -> (info.size - existing).takeIf { it > 0 } ?: -1L
+                        }
+                        val expected = existing + chunkExpected
+                        Log.d("ohg", "update download start src=${src.name} code=$code range=$existing chunk=$chunkExpected expected=$expected cr=$rangeHdr")
                         conn.inputStream.use { input ->
-                            FileOutputStream(tmp, existing > 0).use { out ->
+                            FileOutputStream(tmp, append).use { out ->
                                 val buf = ByteArray(64 * 1024)
                                 var done = existing
                                 var lastPct = -1
@@ -246,10 +262,14 @@ object Updater {
                                     if (r < 0) break
                                     out.write(buf, 0, r)
                                     done += r
-                                    if (total > 0) {
-                                        val pct = (done * 100 / total).toInt()
+                                    if (expected > 0) {
+                                        val pct = (done * 100 / expected).toInt()
                                         if (pct != lastPct && pct % 2 == 0) { lastPct = pct; onProgress(pct) }
                                     }
+                                }
+                                // 静默提前 EOF / 未授权续传导致超长，都不能当成下载完成，必须触发换源
+                                if (expected > 0 && done != expected) {
+                                    error("下载失败：HTTP 流长度不符（已收 $done / 应有 $expected）")
                                 }
                             }
                         }
@@ -266,7 +286,7 @@ object Updater {
         }
     }
 
-    /** 下载 APK 到 cacheDir/update/：直连优先，不可用/过慢自动切 CF-OUG，最终校验大小 + SHA-256。 */
+    /** 下载 APK 到 cacheDir/update/：CF-OUG 优先、直连兜底；跨源重试 + Content-Length/大小/SHA-256 强校验。 */
     suspend fun download(ctx: Context, info: Info, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.applicationContext.cacheDir, "update").apply { mkdirs() }
         val tag = info.tag.ifBlank { "v${info.version}" }
@@ -278,9 +298,14 @@ object Updater {
 
         val directOk = info.browserUrl.isNotBlank() && probeDirect(info.browserUrl)
         val sources = mutableListOf<Source>()
-        if (directOk) sources += Source("github", info.browserUrl)
+        // 国内电视网络用网关优先（更稳更快），直连作为兜底；网关失败后再刷新令牌重试一轮
         sources += Source("oug", gatewayUrl,
             token = GhOugGateway.TokenManager.assetToken(tag, asset),
+            scope = scope, tag = tag, asset = asset)
+        if (directOk) sources += Source("github", info.browserUrl)
+        GhOugGateway.TokenManager.invalidate(scope)
+        sources += Source("oug", gatewayUrl,
+            token = GhOugGateway.TokenManager.assetToken(tag, asset, force = true),
             scope = scope, tag = tag, asset = asset)
 
         var lastErr: Throwable? = null
@@ -289,7 +314,8 @@ object Updater {
                 downloadFrom(src, tmp, info, onProgress)
                 val actual = tmp.length()
                 if (info.size > 0 && actual != info.size) {
-                    tmp.delete()
+                    // 短包保留 .part 供下一源 Range 续传；超长包说明内容错位，删掉重来
+                    if (actual > info.size) tmp.delete()
                     error("下载失败：文件大小不符（期望 ${info.size}，实际 $actual）")
                 }
                 if (info.sha256.isNotBlank()) {
