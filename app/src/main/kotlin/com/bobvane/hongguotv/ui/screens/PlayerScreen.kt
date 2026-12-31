@@ -98,9 +98,9 @@ import com.bobvane.hongguotv.ui.DarkColors
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
+import com.bobvane.hongguotv.ui.FocusBus
 import com.bobvane.hongguotv.ui.FocusInk
 import com.bobvane.hongguotv.ui.TvButton
-import com.bobvane.hongguotv.ui.tvFocusOn
 import dev.openhongguo.Episode
 import dev.openhongguo.OpenhongguoException
 import dev.openhongguo.Season
@@ -188,7 +188,18 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     val osdHideSec = remember { Prefs.osdHideSec }
     var osdVisible by remember { mutableStateOf(true) }
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
+    val scrubInteraction = remember { MutableInteractionSource() }
+    val scrubFocused by scrubInteraction.collectIsFocusedAsState()
+    val scrubFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var lastScrubAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(FocusBus.pending) {
+        if (FocusBus.pending != "player:scrub") return@LaunchedEffect
+        repeat(12) {
+            kotlinx.coroutines.delay(80)
+            runCatching { scrubFocus.requestFocus() }
+            if (scrubFocused) return@repeat
+        }
+    }
     var pokeKey by remember { mutableIntStateOf(0) }
     var immersive by remember { mutableStateOf(false) }
     var netTick by remember { mutableIntStateOf(0) }
@@ -1122,15 +1133,16 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         .background(Color(0x9E1C1C26)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(24.dp))
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
-                    // Apple TV 式可聚焦进度条：聚焦后左右键按 5 秒步长拖动/跳转，拖点上方显示目标时间
+                    // Apple TV 式可聚焦进度条：聚焦后左右键按 10 秒步长拖动/跳转，拖点上方显示目标时间
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val shownPos = scrubPreviewMs ?: posMs
                         Text(fmt(shownPos), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(12.dp))
-                        val sf = tvFocusOn(RoundedCornerShape(10.dp), "player:scrub") {}
-                        LaunchedEffect(sf.focused) { if (!sf.focused) scrubPreviewMs = null }
+                        // Apple TV 标准：聚焦不加 3dp 外框，只通过轨道加粗 + 拖点放大 + 时间预览提示焦点；左右键 ±10 秒
+                        LaunchedEffect(scrubFocused) { if (!scrubFocused) scrubPreviewMs = null }
                         Box(
-                            Modifier.weight(1f).height(28.dp).then(sf.modifier)
+                            Modifier.weight(1f).height(28.dp)
+                                .focusRequester(scrubFocus).focusable(interactionSource = scrubInteraction)
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     val left = ev.key == Key.DirectionLeft ||
@@ -1141,7 +1153,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                     val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastScrubAt >= 140L) {
                                         lastScrubAt = now
-                                        scrubSeek(if (left) -5_000L else 5_000L)
+                                        scrubSeek(if (left) -10_000L else 10_000L)
                                     }
                                     true
                                 }
@@ -1150,8 +1162,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         ) {
                             val frac = if (durMs > 0) (shownPos.toFloat() / durMs).coerceIn(0f, 1f) else 0f
                             val bufFrac = if (durMs > 0) (bufferedMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-                            val trackH = if (sf.focused) 7.dp else 5.dp
-                            val thumb = if (sf.focused) 20.dp else 14.dp
+                            val trackH = if (scrubFocused) 7.dp else 5.dp
+                            val thumb = if (scrubFocused) 20.dp else 14.dp
                             Box(
                                 Modifier.fillMaxWidth().height(trackH)
                                     .clip(RoundedCornerShape(3.dp)).background(Color(0x38FFFFFF))
@@ -1169,16 +1181,17 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                 Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac), contentAlignment = Alignment.CenterEnd) {
                                     Box(Modifier.size(thumb).clip(CircleShape).background(Color.White))
                                 }
-                                if (sf.focused) {
+                                if (scrubFocused) {
                                     Box(
-                                        Modifier.align(Alignment.TopStart).fillMaxWidth(frac).height(17.dp),
-                                        contentAlignment = Alignment.BottomEnd
+                                        Modifier.align(Alignment.TopStart).fillMaxWidth(frac).height(28.dp),
+                                        contentAlignment = Alignment.TopEnd
                                     ) {
                                         Box(
-                                            Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White)
+                                            Modifier.padding(bottom = 14.dp).clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0xEB1C1C26)).border(1.dp, Color(0x88FFFFFF), RoundedCornerShape(6.dp))
                                                 .padding(horizontal = 6.dp, vertical = 1.dp)
                                         ) {
-                                            Text(fmt(shownPos), fontSize = 11.sp, color = FocusInk, fontWeight = FontWeight.Bold)
+                                            Text(fmt(shownPos), fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
