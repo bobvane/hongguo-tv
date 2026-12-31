@@ -1141,7 +1141,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         // Apple TV 标准：聚焦不加 3dp 外框，只通过轨道加粗 + 拖点放大 + 时间预览提示焦点；左右键 ±10 秒
                         LaunchedEffect(scrubFocused) { if (!scrubFocused) scrubPreviewMs = null }
                         Box(
-                            Modifier.weight(1f).height(28.dp)
+                            Modifier.weight(1f).height(48.dp)
                                 .focusRequester(scrubFocus).focusable(interactionSource = scrubInteraction)
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1182,16 +1182,22 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                                     Box(Modifier.size(thumb).clip(CircleShape).background(Color.White))
                                 }
                                 if (scrubFocused) {
+                                    // Apple TV 风格时间预览气泡：深色圆角胶囊 + 12sp 中等字重，文字水平/垂直居中且紧贴包裹
                                     Box(
-                                        Modifier.align(Alignment.TopStart).fillMaxWidth(frac).height(28.dp),
-                                        contentAlignment = Alignment.TopEnd
+                                        Modifier.align(Alignment.TopStart).fillMaxWidth(frac).height(20.dp),
+                                        contentAlignment = Alignment.CenterEnd
                                     ) {
                                         Box(
-                                            Modifier.padding(bottom = 14.dp).clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xEB1C1C26)).border(1.dp, Color(0x88FFFFFF), RoundedCornerShape(6.dp))
-                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                            Modifier.clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xEB1C1C26))
+                                                .border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Text(fmt(shownPos), fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                fmt(shownPos), fontSize = 12.sp, lineHeight = 12.sp,
+                                                color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1
+                                            )
                                         }
                                     }
                                 }
