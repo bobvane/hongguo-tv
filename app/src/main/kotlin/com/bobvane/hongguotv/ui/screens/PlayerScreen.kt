@@ -98,7 +98,9 @@ import com.bobvane.hongguotv.ui.DarkColors
 import com.bobvane.hongguotv.ui.LocalTvColors
 import com.bobvane.hongguotv.ui.ResBadge
 import com.bobvane.hongguotv.ui.Route
+import com.bobvane.hongguotv.ui.FocusInk
 import com.bobvane.hongguotv.ui.TvButton
+import com.bobvane.hongguotv.ui.tvFocusOn
 import dev.openhongguo.Episode
 import dev.openhongguo.OpenhongguoException
 import dev.openhongguo.Season
@@ -185,6 +187,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     var playerRetry by remember { mutableIntStateOf(0) }
     val osdHideSec = remember { Prefs.osdHideSec }
     var osdVisible by remember { mutableStateOf(true) }
+    var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
+    var lastScrubAt by remember { mutableStateOf(0L) }
     var pokeKey by remember { mutableIntStateOf(0) }
     var immersive by remember { mutableStateOf(false) }
     var netTick by remember { mutableIntStateOf(0) }
@@ -210,6 +214,13 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
             .setBufferDurationsMs(minBuf, maxOf(minBuf * 4, 120_000), 2_500, 5_000)
             .build()
         ExoPlayer.Builder(ctx).setLoadControl(loadControl).build()
+    }
+    fun scrubSeek(deltaMs: Long) {
+        val base = scrubPreviewMs ?: player.currentPosition
+        val max = player.duration.coerceAtLeast(0L)
+        val next = (base + deltaMs).coerceIn(0L, max)
+        scrubPreviewMs = next
+        player.seekTo(next)
     }
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -1111,28 +1122,65 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         .background(Color(0x9E1C1C26)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(24.dp))
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
+                    // Apple TV 式可聚焦进度条：聚焦后左右键按 5 秒步长拖动/跳转，拖点上方显示目标时间
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmt(posMs), fontSize = 12.sp, color = Color(0xCCFFFFFF), fontWeight = FontWeight.Bold)
+                        val shownPos = scrubPreviewMs ?: posMs
+                        Text(fmt(shownPos), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(12.dp))
-                        val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-                        val bufFrac = if (durMs > 0) (bufferedMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-                        Box(Modifier.weight(1f).height(16.dp)) {
+                        val sf = tvFocusOn(RoundedCornerShape(10.dp), "player:scrub") {}
+                        LaunchedEffect(sf.focused) { if (!sf.focused) scrubPreviewMs = null }
+                        Box(
+                            Modifier.weight(1f).height(28.dp).then(sf.modifier)
+                                .onPreviewKeyEvent { ev ->
+                                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                    val left = ev.key == Key.DirectionLeft ||
+                                        ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                                    val right = ev.key == Key.DirectionRight ||
+                                        ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                                    if (!left && !right) return@onPreviewKeyEvent false
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    if (now - lastScrubAt >= 140L) {
+                                        lastScrubAt = now
+                                        scrubSeek(if (left) -5_000L else 5_000L)
+                                    }
+                                    true
+                                }
+                                .padding(horizontal = 2.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            val frac = if (durMs > 0) (shownPos.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+                            val bufFrac = if (durMs > 0) (bufferedMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+                            val trackH = if (sf.focused) 7.dp else 5.dp
+                            val thumb = if (sf.focused) 20.dp else 14.dp
                             Box(
-                                Modifier.fillMaxWidth().height(5.dp).align(Alignment.CenterStart)
+                                Modifier.fillMaxWidth().height(trackH)
                                     .clip(RoundedCornerShape(3.dp)).background(Color(0x38FFFFFF))
                             )
                             // 淡淡的缓冲进度（位于底轨与播放进度之间，播放进度覆盖其上）
                             Box(
-                                Modifier.fillMaxWidth(bufFrac).height(5.dp).align(Alignment.CenterStart)
+                                Modifier.fillMaxWidth(bufFrac).height(trackH)
                                     .clip(RoundedCornerShape(3.dp)).background(Color(0x5CFFFFFF))
                             )
                             Box(
-                                Modifier.fillMaxWidth(frac).height(5.dp).align(Alignment.CenterStart)
+                                Modifier.fillMaxWidth(frac).height(trackH)
                                     .clip(RoundedCornerShape(3.dp)).background(Color.White)
                             )
                             if (frac > 0f) {
                                 Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac), contentAlignment = Alignment.CenterEnd) {
-                                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White))
+                                    Box(Modifier.size(thumb).clip(CircleShape).background(Color.White))
+                                }
+                                if (sf.focused) {
+                                    Box(
+                                        Modifier.align(Alignment.TopStart).fillMaxWidth(frac).height(17.dp),
+                                        contentAlignment = Alignment.BottomEnd
+                                    ) {
+                                        Box(
+                                            Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White)
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(fmt(shownPos), fontSize = 11.sp, color = FocusInk, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
                         }
