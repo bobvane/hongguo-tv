@@ -127,7 +127,7 @@ fun SettingsScreen(st: AppState) {
                         var hide by remember { mutableStateOf(Prefs.osdHideSec) }
                         SettingCard("控制栏自动隐藏", "播放时不操作，进度条/按钮自动消失。") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(5 to "5 秒", 10 to "10 秒", 0 to "不隐藏").forEach { (v, label) ->
+                                listOf(3 to "3 秒", 5 to "5 秒", 8 to "8 秒").forEach { (v, label) ->
                                     TvChip(label, selected = hide == v, height = 44.dp, fontSize = 16.sp, horizontalPadding = 20.dp) {
                                         hide = v; Prefs.osdHideSec = v
                                     }

@@ -235,6 +235,14 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
     }
     val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val rootFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var rootFocused by remember { mutableStateOf(false) }
+    var initialFocusDone by remember { mutableStateOf(false) }
+    var initialReadyFocusDone by remember { mutableStateOf(false) }
+    var lastOsdKey by remember { mutableStateOf("player:play") }
+    LaunchedEffect(FocusBus.active) {
+        val k = FocusBus.active
+        if (k != null && k.startsWith("player:")) lastOsdKey = k
+    }
     val popupCurrentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var popupCurrentFocused by remember { mutableStateOf(false) }
 
@@ -707,10 +715,8 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         showNextSeason = false
         osdVisible = true
         pokeKey++
-        scope.launch {
-            delay(120)
-            runCatching { playFocus.requestFocus() }
-        }
+        val origin = FocusBus.popOrigin()
+        if (origin != null) FocusBus.request(origin)
     }
     fun jumpNextSeason() {
         val pair = nextSeasonPair() ?: return
@@ -860,11 +866,19 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
         }
     }
 
-    // 播放就绪后把焦点给「暂停/播放」按钮（遥控器一眼可见）
+    // 仅首次进入/首次就绪时给「暂停/播放」一个默认焦点；之后换集/起播不再抢焦点
+    LaunchedEffect(Unit) {
+        if (!initialFocusDone) {
+            initialFocusDone = true
+            delay(120)
+            FocusBus.clear()
+            FocusBus.request("player:play")
+        }
+    }
     LaunchedEffect(ready) {
-        if (ready) {
-            delay(150)
-            runCatching { playFocus.requestFocus() }
+        if (ready && !initialReadyFocusDone) {
+            initialReadyFocusDone = true
+            FocusBus.request(lastOsdKey)
         }
     }
 
@@ -911,27 +925,30 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
 
 
-    // 控制栏自动隐藏（秒数可在设置里改：5 / 10 / 不隐藏）；弹窗打开或全屏时不隐藏
+    // 控制栏自动隐藏（秒数可在设置里改：3 / 5 / 8，默认 3）；弹窗打开或全屏时不隐藏
     LaunchedEffect(pokeKey, popup, osdHideSec, immersive, ready) {
         if (ready && popup == Popup.NONE && !immersive && osdHideSec > 0) {
             delay(osdHideSec * 1000L)
             osdVisible = false
         }
     }
-    // 隐藏时焦点放到根节点（这样任意键都能唤回控制栏）；重新显示时焦点还给「暂停/播放」
+    // 隐藏时把焦点放到不可见的根节点（保证任意键能唤回控制栏）；
+    // 唤回时回到隐藏前最后所在的播放器控件，而不是一律跳到「暂停/播放」。
     LaunchedEffect(osdVisible) {
         if (!osdVisible) {
             delay(60)
             runCatching { rootFocus.requestFocus() }
-        } else if (popup == Popup.NONE) {
+        } else if (popup == Popup.NONE && rootFocused) {
             delay(80)
-            runCatching { playFocus.requestFocus() }
+            FocusBus.request(lastOsdKey)
         }
     }
-    // 弹窗（倍速/清晰度/选集）打开后把遥控焦点直接定位到当前集/当前清晰度/当前倍速；关闭后还给「暂停/播放」
+    // 弹窗（倍速/清晰度/选集）打开后把遥控焦点直接定位到当前集/当前清晰度/当前倍速；关闭后恢复打开弹窗前的焦点
+    var popupOriginPushed by remember { mutableStateOf(false) }
     LaunchedEffect(popup) {
         popupCurrentFocused = false
         if (popup != Popup.NONE && !immersive) {
+            if (!popupOriginPushed) { FocusBus.pushOrigin(FocusBus.active); popupOriginPushed = true }
             // 选集弹窗：先滚动到当前集所在行（12 列，每行 32dp 按钮 + 6dp 间距），再聚焦当前集
             if (popup == Popup.EP) {
                 delay(60)
@@ -947,9 +964,10 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 delay(80)
                 if (popupCurrentFocused) return@LaunchedEffect
             }
-        } else if (popup == Popup.NONE && osdVisible) {
-            delay(80)
-            runCatching { playFocus.requestFocus() }
+        } else if (popup == Popup.NONE && osdVisible && popupOriginPushed) {
+            popupOriginPushed = false
+            val origin = FocusBus.popOrigin()
+            if (origin != null) FocusBus.request(origin)
         }
     }
 
@@ -1001,6 +1019,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocus).focusable()
+            .onFocusChanged { rootFocused = it.isFocused }
             .onPreviewKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
@@ -1104,7 +1123,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                 Modifier.fillMaxWidth().padding(start = 42.dp, end = 42.dp, top = 30.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PvBtn("‹", width = 46.dp, height = 46.dp, fontSize = 20.sp, shape = CircleShape, padH = 0.dp) { st.back() }
+                PvBtn("‹", focusKey = "player:back", width = 46.dp, height = 46.dp, fontSize = 20.sp, shape = CircleShape, padH = 0.dp) { st.back() }
                 Spacer(Modifier.width(12.dp))
                 Row(
                     Modifier.height(46.dp).clip(RoundedCornerShape(23.dp))
@@ -1143,6 +1162,7 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                         Box(
                             Modifier.weight(1f).height(48.dp)
                                 .focusRequester(scrubFocus).focusable(interactionSource = scrubInteraction)
+                                .onFocusChanged { if (it.isFocused) FocusBus.active = "player:scrub" }
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     val left = ev.key == Key.DirectionLeft ||
@@ -1217,18 +1237,18 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PvBtn("‹‹ 上一集", height = 40.dp, fontSize = 13.sp) { nextEpisode(-1) }
-                            PvBtn("« 10 秒", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
+                            PvBtn("‹‹ 上一集", focusKey = "player:prev", height = 40.dp, fontSize = 13.sp) { nextEpisode(-1) }
+                            PvBtn("« 10 秒", focusKey = "player:rw", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)) }
                             PvBtn(
-                                if (wantPlaying) "Ⅱ" else "▶", primary = true, width = 54.dp, height = 54.dp,
+                                if (wantPlaying) "Ⅱ" else "▶", primary = true, focusKey = "player:play", width = 54.dp, height = 54.dp,
                                 fontSize = 18.sp, shape = CircleShape, padH = 0.dp,
-                                modifier = Modifier.focusRequester(playFocus)
+                                focusRequester = playFocus
                             ) {
                                 err = null
                                 if (player.playWhenReady) pausePlayback() else resumePlayback()
                             }
-                            PvBtn("10 秒 »", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
-                            PvBtn("下一集 ››", height = 40.dp, fontSize = 13.sp) { nextEpisode(1) }
+                            PvBtn("10 秒 »", focusKey = "player:ff", height = 40.dp, fontSize = 13.sp) { player.seekTo((player.currentPosition + 10_000).coerceAtMost(player.duration.coerceAtLeast(0))) }
+                            PvBtn("下一集 ››", focusKey = "player:next", height = 40.dp, fontSize = 13.sp) { nextEpisode(1) }
                         }
                         Spacer(Modifier.width(16.dp))
                         Box(Modifier.width(1.dp).height(28.dp).background(Color(0x2EFFFFFF)))
@@ -1239,22 +1259,22 @@ private fun PlayerContent(st: AppState, r: Route.Play) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (episodes.isNotEmpty()) {
-                                PvBtn("选集", selected = popup == Popup.EP, height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
+                                PvBtn("选集", selected = popup == Popup.EP, focusKey = "player:ep", height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
                                     popup = if (popup == Popup.EP) Popup.NONE else Popup.EP
                                 }
                             }
                             PvBtn(
                                 (streams.getOrNull(qualityIdx)?.definition ?: qualityDef.ifBlank { "1080p" }).uppercase(),
-                                selected = popup == Popup.QUALITY, height = 40.dp, fontSize = 13.sp, padH = 14.dp
+                                selected = popup == Popup.QUALITY, focusKey = "player:quality", height = 40.dp, fontSize = 13.sp, padH = 14.dp
                             ) {
                                 popup = if (popup == Popup.QUALITY) Popup.NONE else Popup.QUALITY
                             }
-                            PvBtn(speedLabel(SPEEDS[speedIdx]), selected = popup == Popup.SPEED, height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
+                            PvBtn(speedLabel(SPEEDS[speedIdx]), selected = popup == Popup.SPEED, focusKey = "player:speed", height = 40.dp, fontSize = 13.sp, padH = 14.dp) {
                                 popup = if (popup == Popup.SPEED) Popup.NONE else Popup.SPEED
                             }
                             // 追更：图标按钮；只有聚焦（选中）时才展开显示中文提示「追更/已追更」
                             PvBtn(
-                                "", selected = followed,
+                                "", selected = followed, focusKey = "player:follow",
                                 width = if (followFocused) 96.dp else 42.dp,
                                 height = 40.dp, fontSize = 13.sp, padH = 0.dp,
                                 modifier = Modifier.onFocusChanged { followFocused = it.isFocused },
@@ -1515,6 +1535,8 @@ private fun PvBtn(
     fullWidth: Boolean = false,
     padH: Dp = 14.dp,
     forceFocused: Boolean? = null,
+    focusKey: String? = null,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     content: (@Composable (Color) -> Unit)? = null,
     focusContent: (@Composable (Color, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -1523,6 +1545,18 @@ private fun PvBtn(
     val interaction = remember { MutableInteractionSource() }
     val focusedState by interaction.collectIsFocusedAsState()
     val focused = forceFocused ?: focusedState
+    val pvRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val effectiveRequester = focusRequester ?: pvRequester
+    if (focusKey != null) {
+        LaunchedEffect(focusKey, FocusBus.pending) {
+            if (FocusBus.pending != focusKey) return@LaunchedEffect
+            repeat(30) {
+                kotlinx.coroutines.delay(100)
+                runCatching { effectiveRequester.requestFocus() }
+                if (focusedState) { FocusBus.consume(focusKey); return@LaunchedEffect }
+            }
+        }
+    }
     val bg = when {
         focused -> Color.White
         primary || selected -> Color(0x3DFFFFFF)
@@ -1536,6 +1570,9 @@ private fun PvBtn(
     }
     Box(
         modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                  else if (focusKey != null) Modifier.focusRequester(pvRequester) else Modifier)
+            .onFocusChanged { if (it.isFocused && focusKey != null) FocusBus.active = focusKey }
             .then(if (fullWidth) Modifier.fillMaxWidth() else if (width != null) Modifier.width(width) else Modifier)
             .height(height)
             .graphicsLayer {
@@ -1548,7 +1585,10 @@ private fun PvBtn(
             .clip(shape)
             .background(bg)
             .then(border)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = {
+                if (focusKey != null) FocusBus.active = focusKey
+                onClick()
+            })
             .padding(horizontal = padH),
         contentAlignment = Alignment.Center
     ) {

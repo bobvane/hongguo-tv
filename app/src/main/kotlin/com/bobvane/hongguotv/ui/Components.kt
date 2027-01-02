@@ -98,7 +98,11 @@ fun tvFocusOn(shape: Shape, focusKey: String?, onFocus: ((Boolean) -> Unit)?, on
     }
     val m = Modifier
         .then(if (focusKey != null) Modifier.focusRequester(requester) else Modifier)
-        .onFocusChanged { focused = it.isFocused; onFocus?.invoke(it.isFocused) }
+        .onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused && focusKey != null) FocusBus.active = focusKey
+            onFocus?.invoke(it.isFocused)
+        }
         .graphicsLayer {
             val s = if (focused) 1.06f else 1f
             scaleX = s; scaleY = s
@@ -108,7 +112,11 @@ fun tvFocusOn(shape: Shape, focusKey: String?, onFocus: ((Boolean) -> Unit)?, on
         }
         .then(if (focused) Modifier.border(3.dp, c.focusRing, shape) else Modifier)
         .clip(shape)
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {
+            // 点击瞬间同步记录来源 key，避免 onFocusChanged 尚未触发导致跳转丢失返回锚点
+            if (focusKey != null) FocusBus.active = focusKey
+            onClick()
+        })
     return TvFocus(m, focused)
 }
 
@@ -133,13 +141,19 @@ private fun cardFocusModifier(shape: Shape, focusKey: String?, onClick: () -> Un
     }
     val m = Modifier
         .then(if (focusKey != null) Modifier.focusRequester(requester) else Modifier)
-        .onFocusChanged { focused = it.isFocused }
+        .onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused && focusKey != null) FocusBus.active = focusKey
+        }
         .graphicsLayer {
             val s = if (focused) 1.06f else 1f
             scaleX = s; scaleY = s
             transformOrigin = TransformOrigin(0.5f, 0f)
         }
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {
+            if (focusKey != null) FocusBus.active = focusKey
+            onClick()
+        })
     return TvFocus(m, focused)
 }
 
@@ -555,17 +569,17 @@ fun HeroCard(item: SeriesSummary, onPlay: () -> Unit, onDetail: () -> Unit, onRe
             )
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeroButton("▶ 播放第 1 集", primary = true, onClick = onPlay, onFocused = onButtonFocused)
-                HeroButton("详情", primary = false, onClick = onDetail, onFocused = onButtonFocused)
-                HeroButton("＋ 预约", primary = false, onClick = onReserve, onFocused = onButtonFocused)
+                HeroButton("▶ 播放第 1 集", primary = true, focusKey = "hero:play", onClick = onPlay, onFocused = onButtonFocused)
+                HeroButton("详情", primary = false, focusKey = "hero:detail", onClick = onDetail, onFocused = onButtonFocused)
+                HeroButton("＋ 预约", primary = false, focusKey = "hero:reserve", onClick = onReserve, onFocused = onButtonFocused)
             }
         }
     }
 }
 
 @Composable
-private fun HeroButton(text: String, primary: Boolean, onClick: () -> Unit, onFocused: () -> Unit = {}) {
-    val f = tvFocusOn(RoundedCornerShape(50), null, onFocus = { if (it) onFocused() }, onClick = onClick)
+private fun HeroButton(text: String, primary: Boolean, focusKey: String, onClick: () -> Unit, onFocused: () -> Unit = {}) {
+    val f = tvFocusOn(RoundedCornerShape(50), focusKey, onFocus = { if (it) onFocused() }, onClick = onClick)
     Box(
         Modifier.then(f.modifier).height(48.dp)
             .shadow(if (primary) 12.dp else 0.dp, RoundedCornerShape(50), clip = false)

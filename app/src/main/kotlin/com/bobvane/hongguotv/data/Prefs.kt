@@ -201,9 +201,9 @@ object Prefs {
         get() = sp.getInt("buffer_sec", 15)
         set(v) { sp.edit().putInt("buffer_sec", v).apply() }
 
-    /** 播放控制栏自动隐藏秒数：5 / 10 / 0=不隐藏。 */
+    /** 播放控制栏自动隐藏秒数：3 / 5 / 8，默认 3；旧值（如 10 / 0）自动迁移到 3。 */
     var osdHideSec: Int
-        get() = sp.getInt("osd_hide_sec", 5)
+        get() = sp.getInt("osd_hide_sec", 3).let { if (it == 3 || it == 5 || it == 8) it else 3 }
         set(v) { sp.edit().putInt("osd_hide_sec", v).apply() }
 
     /** 单剧唯一有效断点（按 rootId / 季 seriesId / 标题匹配）；每部剧只留最后看的一条。 */

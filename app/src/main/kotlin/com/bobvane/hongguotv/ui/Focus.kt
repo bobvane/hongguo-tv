@@ -17,6 +17,9 @@ object FocusBus {
         _pending = key
     }
 
+    /** 清除过期焦点请求（跨页面时旧 pending 会卡住新页面的 focusKey 控件）。 */
+    fun clear() { _pending = null }
+
     /** 只有匹配的控件消费它（避免别的控件抢走）。 */
     fun consume(key: String): Boolean {
         if (_pending == key) {
@@ -25,4 +28,14 @@ object FocusBus {
         }
         return false
     }
+
+    /** 当前屏幕上最后一个获得焦点的控件 key，用于「返回/关弹窗后回到来源」。 */
+    private var _active by mutableStateOf<String?>(null)
+    var active: String? get() = _active; set(v) { _active = v }
+
+    /** 来源焦点栈：进入新页面/弹窗前压入来源 key，返回/关闭时弹出恢复。 */
+    private val origins = ArrayDeque<String>()
+    fun pushOrigin(key: String?) { if (!key.isNullOrBlank()) origins.addLast(key) }
+    fun popOrigin(): String? = origins.removeLastOrNull()
+    fun clearOrigins() { origins.clear() }
 }

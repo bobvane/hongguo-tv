@@ -169,15 +169,15 @@ fun DetailScreen(st: AppState, r: Route.Detail) {
                                         startPlay(st, epsSeriesId, s, target)
                                     }
                                 },
-                                primary = true, height = 48.dp, fontSize = 17.sp
+                                primary = true, focusKey = "detail:play", height = 48.dp, fontSize = 17.sp
                             )
-                            TvButton(if (fav) "★ 已收藏" else "☆ 收藏", onClick = {
+                            TvButton(if (fav) "★ 已收藏" else "☆ 收藏", focusKey = "detail:fav", onClick = {
                                 val now = Prefs.toggleFav(com.bobvane.hongguotv.data.Fav(s.id, s.title, s.coverUrl))
                                 fav = now
                                 st.showToast(if (now) "已收藏（本机）" else "已取消收藏")
                             }, height = 48.dp, fontSize = 16.sp)
-                            TvButton("🔔 预约", onClick = { st.showToast("预约（首版预留）") }, height = 48.dp, fontSize = 16.sp)
-                            TvButton("↓ 下载", onClick = { st.showToast("下载（首版预留）") }, height = 48.dp, fontSize = 16.sp)
+                            TvButton("🔔 预约", focusKey = "detail:reserve", onClick = { st.showToast("预约（首版预留）") }, height = 48.dp, fontSize = 16.sp)
+                            TvButton("↓ 下载", focusKey = "detail:download", onClick = { st.showToast("下载（首版预留）") }, height = 48.dp, fontSize = 16.sp)
                         }
                     }
                 }

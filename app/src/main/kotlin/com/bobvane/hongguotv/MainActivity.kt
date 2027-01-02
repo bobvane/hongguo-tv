@@ -244,7 +244,7 @@ private fun UpdateDialog(st: com.bobvane.hongguotv.ui.AppState) {
                 Spacer(Modifier.height(16.dp))
                 Row {
                     TvButton("重试", onClick = {
-                        st.updateVisible = false; st.updateErr = null; st.requestUpdateCheck()
+                        st.dismissUpdate(); st.updateErr = null; st.requestUpdateCheck()
                     }, primary = true)
                     Spacer(Modifier.width(10.dp))
                     TvButton("关闭", onClick = { st.dismissUpdate() })

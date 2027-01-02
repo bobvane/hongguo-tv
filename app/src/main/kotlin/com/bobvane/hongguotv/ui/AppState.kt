@@ -75,6 +75,7 @@ class AppState(ctx: Context) {
                     updateInfo = info
                     updatePct = -1
                     updateVisible = true
+                    FocusBus.pushOrigin(FocusBus.active)
                     FocusBus.request("update:now")
                 } else if (manual) showToast("当前已是最新版本")
             }.onFailure {
@@ -83,7 +84,14 @@ class AppState(ctx: Context) {
             }
         }
     }
-    fun dismissUpdate() { updateVisible = false }
+    fun dismissUpdate() {
+        updateVisible = false
+        val origin = FocusBus.popOrigin()
+        val target = origin ?: "tab:home"
+        FocusBus.active = target
+        FocusBus.clear()
+        FocusBus.request(target)
+    }
     private val stack = mutableStateListOf<Route>()
 
     val canGoBack: Boolean get() = stack.isNotEmpty()
@@ -103,6 +111,7 @@ class AppState(ctx: Context) {
 
     fun tabTo(key: String) {
         stack.clear()
+        FocusBus.clearOrigins()
         tab = key
         route = when (key) {
             "find" -> Route.Find
@@ -117,8 +126,10 @@ class AppState(ctx: Context) {
     }
 
     fun go(r: Route) {
+        FocusBus.pushOrigin(FocusBus.active)
         stack.add(route)
         route = r
+        FocusBus.clear()
         focusKeyFor(r)?.let { FocusBus.request(it) }
     }
 
@@ -126,7 +137,8 @@ class AppState(ctx: Context) {
         if (stack.isNotEmpty()) {
             val r = stack.removeAt(stack.size - 1)
             route = r
-            focusKeyFor(r)?.let { FocusBus.request(it) }
+            val origin = FocusBus.popOrigin()
+            if (origin != null) FocusBus.request(origin) else focusKeyFor(r)?.let { FocusBus.request(it) }
         } else if (route != Route.Home) {
             tabTo("home")
         }
